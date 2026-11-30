@@ -50,6 +50,7 @@ export default function Explore() {
   const [trips, setTrips] = useState([]);
   const [searchMeta, setSearchMeta] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const q = params.get("q") || "";
   const category = params.get("category") || "";
@@ -71,6 +72,7 @@ export default function Explore() {
 
   useEffect(() => {
     setLoading(true);
+    setLoadError(false);
     const query = { smart: "true" };
     if (q) query.q = q;
     if (category) query.category = category;
@@ -98,6 +100,7 @@ export default function Explore() {
       .catch(() => {
         setTrips([]);
         setSearchMeta(null);
+        setLoadError(true);
       })
       .finally(() => setLoading(false));
   }, [q, category, region, difficulty, sort, minPrice, maxPrice]);
@@ -470,6 +473,11 @@ export default function Explore() {
               <p className="mt-3 text-xs text-muted-foreground font-medium">
                 Pencarian pintar AI sedang memuat hasil...
               </p>
+            </div>
+          ) : loadError ? (
+            <div className="mt-8 border border-amber-300 rounded-2xl p-10 text-center bg-card">
+              <div className="text-lg font-bold">Pencarian tidak dapat dimuat</div>
+              <p className="text-xs text-muted-foreground mt-1">Layanan marketplace sedang tidak tersedia. Silakan coba kembali.</p>
             </div>
           ) : trips.length === 0 ? (
             <div className="mt-8 border border-dashed border-border rounded-2xl p-12 text-center bg-card">

@@ -50,6 +50,8 @@ export default function TripDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const [trip, setTrip] = useState(null);
+  const [tripLoading, setTripLoading] = useState(true);
+  const [tripError, setTripError] = useState(false);
   const [selectedTripDate, setSelectedTripDate] = useState("");
   const [activeImg, setActiveImg] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
@@ -86,8 +88,11 @@ export default function TripDetail() {
   };
 
   useEffect(() => {
+    setTripLoading(true);
+    setTripError(false);
     marketplaceService.getTrip(id).then((data) => {
       setTrip(data);
+      setTripLoading(false);
       const batches = resolveTripDates(data);
       if (batches.length > 0) {
         setSelectedTripDate(batches[0].date);
@@ -98,6 +103,8 @@ export default function TripDetail() {
     }).catch((error) => {
       console.error("[Trip Detail] Failed to load trip", error);
       setTrip(null);
+      setTripError(true);
+      setTripLoading(false);
       toast.error("Data trip tidak dapat dimuat. Silakan coba kembali.");
     });
 
@@ -197,10 +204,29 @@ export default function TripDetail() {
     }
   };
 
-  if (!trip) {
+  if (tripLoading) {
     return (
       <div className="trx-container py-20 text-center trx-overline text-muted-foreground">
-        Memuat...
+        Memuat data trip...
+      </div>
+    );
+  }
+
+  if (tripError) {
+    return (
+      <div className="trx-container py-20 text-center text-muted-foreground">
+        <p className="font-semibold">Data trip gagal dimuat.</p>
+        <p className="mt-2 text-sm">Layanan data sedang tidak tersedia atau trip tidak dapat diakses.</p>
+        <Link to="/explore" className="inline-flex mt-5 text-emerald-700 font-semibold">Kembali ke Explore</Link>
+      </div>
+    );
+  }
+
+  if (!trip) {
+    return (
+      <div className="trx-container py-20 text-center text-muted-foreground">
+        <p className="font-semibold">Trip tidak ditemukan.</p>
+        <Link to="/explore" className="inline-flex mt-5 text-emerald-700 font-semibold">Kembali ke Explore</Link>
       </div>
     );
   }
