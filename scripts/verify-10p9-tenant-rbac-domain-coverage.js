@@ -65,6 +65,20 @@ for (const token of [
   else fail('marketplace_route:' + token, 'Marketplace route is missing tenant-context propagation: ' + token);
 }
 
+for (const name of ['bookings', 'payments']) {
+  const repository = repos[name];
+  const required = [
+    'requires trusted tenant or global scope',
+    'Supabase PostgreSQL pool is unavailable',
+    'tenant_id = $1',
+  ];
+  if (required.every((token) => repository.includes(token))) {
+    pass('transaction_repository_fail_closed:' + name, 'Transaction repository requires explicit scope and does not mask database unavailability.');
+  } else {
+    fail('transaction_repository_fail_closed:' + name, 'Transaction repository does not enforce explicit scope or fail-closed database handling.');
+  }
+}
+
 for (const token of [
   'tripRepository.list(context)',
   'tripRepository.findById(id, context)',

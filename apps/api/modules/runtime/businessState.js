@@ -62,8 +62,8 @@ async function loadCollection(name) {
   if (cfg?.kind === 'users') return loadUsersFromSupabasePostgres();
   if (cfg?.kind === 'vendor') return vendorRepository.list({ legacyRuntime: true });
   if (cfg?.kind === 'trip') return tripRepository.list({ legacyRuntime: true });
-  if (cfg?.kind === 'booking') return bookingRepository.list();
-  if (cfg?.kind === 'payment') return paymentRepository.list();
+  if (cfg?.kind === 'booking') return bookingRepository.list({ legacyRuntime: true });
+  if (cfg?.kind === 'payment') return paymentRepository.list({ legacyRuntime: true });
   return appDocumentRepository.list(name);
 }
 
@@ -90,11 +90,11 @@ async function saveCollection(name, docs, before) {
     return;
   }
   if (cfg?.kind === 'booking') {
-    for (const doc of currentDocs) if (doc?.id || doc?.booking_code) await bookingRepository.save(doc);
+    for (const doc of currentDocs) if (doc?.id || doc?.booking_code) await bookingRepository.save(doc, { legacyRuntime: true });
     return;
   }
   if (cfg?.kind === 'payment') {
-    for (const doc of currentDocs) if (doc?.id || doc?.tx_id) await paymentRepository.save(doc);
+    for (const doc of currentDocs) if (doc?.id || doc?.tx_id) await paymentRepository.save(doc, { legacyRuntime: true });
     return;
   }
 
