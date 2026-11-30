@@ -723,10 +723,6 @@ function findUserByEmailOrPhone(identifier) {
       if (userPhoneDigits.includes(digits) || digits.includes(userPhoneDigits)) return true;
     }
 
-    // Role specific fallback identifiers
-    if (clean === 'superadmin' && ['superadmin@trexio.id', 'trexioadventure@gmail.com'].includes(u.email.toLowerCase())) return true;
-    if (clean === 'admin' && u.email.toLowerCase() === 'admin@trexio.id') return true;
-
     return false;
   });
 }

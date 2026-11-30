@@ -3742,6 +3742,24 @@ api.post('/super/seo/articles/generate-draft', requireSuperAdmin, async (req, re
 
 
 
+api.get('/coupons', (req, res) => {
+  const rows = coupons
+    .filter((item) => item && item.active === true && item.code)
+    .map((item) => ({
+      id: item.id || item.code,
+      code: item.code,
+      title: item.title || item.name || null,
+      type: item.type || null,
+      value: item.value ?? null,
+      description: item.description || null,
+      category: item.category || null,
+      badge: item.badge || null,
+      min_spend: item.min_spend ?? item.min_transaction ?? null,
+      valid_until: item.valid_until || item.expires_at || null,
+    }));
+  res.json(rows);
+});
+
 api.get('/coupons/validate/:code', (req, res) => {
   const code = req.params.code.toUpperCase();
   const c = coupons.find(item => item.code === code && item.active);

@@ -74,10 +74,10 @@ export default function VendorOnboard() {
             nik: vendorData.legal?.nik || userData?.nik || "",
             npwp: vendorData.legal?.npwp || "",
             address: vendorData.legal?.address || userData?.address || "",
-            city: vendorData.legal?.city || "Malang",
-            province: vendorData.legal?.province || "Jawa Timur",
+            city: vendorData.legal?.city || "",
+            province: vendorData.legal?.province || "",
             postal_code: vendorData.legal?.postal_code || "",
-            bank_name: vendorData.payout?.bank_name || "BCA",
+            bank_name: vendorData.payout?.bank_name || "",
             bank_account_number: vendorData.payout?.account_number || "",
             bank_account_holder: vendorData.payout?.account_holder || vendorData.brand_name || userData?.name || "",
           });
@@ -94,20 +94,6 @@ export default function VendorOnboard() {
           }));
         }
 
-        // Check if local draft exists
-        if (isMounted && !vendorData) {
-          try {
-            const draftRaw = localStorage.getItem("trx_vendor_onboard_draft");
-            if (draftRaw) {
-              const draft = JSON.parse(draftRaw);
-              if (draft && typeof draft === "object") {
-                setForm((prev) => ({ ...prev, ...draft }));
-              }
-            }
-          } catch {
-            // ignore
-          }
-        }
       } catch {
         // Ignore fallback
       } finally {
@@ -120,17 +106,12 @@ export default function VendorOnboard() {
 
   const handleAutoSaveOnboard = async (formData) => {
     if (!formData.brand_name && (!formData.types || formData.types.length === 0)) return;
-    try {
-      await api.patch("/vendor/me", formData);
-    } catch {
-      // Local storage backup handles offline draft
-    }
+    await api.patch("/vendor/me", formData);
   };
 
   const { status: onboardAutoSaveStatus, lastSavedAt: onboardAutoSaveTime } = useAutoSave({
     data: form,
     onSave: handleAutoSaveOnboard,
-    storageKey: "trx_vendor_onboard_draft",
     debounceMs: 600,
   });
 

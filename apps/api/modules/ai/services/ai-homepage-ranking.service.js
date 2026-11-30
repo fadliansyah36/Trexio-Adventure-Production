@@ -59,7 +59,7 @@ class AIHomepageRankingService {
     return JSON.parse(JSON.stringify(this.config));
   }
 
-  updateConfig(updatedConfig, userEmail = 'admin@trexio.id') {
+  updateConfig(updatedConfig, userEmail = 'system') {
     if (updatedConfig.section_weights) {
       this.config.section_weights = { ...this.config.section_weights, ...updatedConfig.section_weights };
     }

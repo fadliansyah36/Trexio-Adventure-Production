@@ -546,7 +546,7 @@ function createAIRoutes(dbStores, middlewares = {}) {
    */
   router.patch('/super/recommendations/config', requireSuperAdmin, (req, res) => {
     try {
-      const updatedConfig = aiRecommendationConfigService.updateConfig(req.body, req.user?.email || 'admin@trexio.id');
+      const updatedConfig = aiRecommendationConfigService.updateConfig(req.body, req.user?.email || String(req.user?.id || 'system'));
       res.json({ ok: true, config: updatedConfig, message: 'Bobot dan aturan Rekomendasi AI berhasil diperbarui!' });
     } catch (err) {
       res.status(400).json({ ok: false, error: 'Terjadi kesalahan pada layanan AI. Silakan coba lagi.' });
@@ -617,7 +617,7 @@ function createAIRoutes(dbStores, middlewares = {}) {
    */
   router.patch('/super/homepage/config', requireSuperAdmin, (req, res) => {
     try {
-      const updatedConfig = aiHomepageRankingService.updateConfig(req.body, req.user?.email || 'admin@trexio.id');
+      const updatedConfig = aiHomepageRankingService.updateConfig(req.body, req.user?.email || String(req.user?.id || 'system'));
       res.json({ ok: true, config: updatedConfig, message: 'Konfigurasi Perangkingan Beranda AI berhasil disimpan!' });
     } catch (err) {
       res.status(400).json({ ok: false, error: 'Terjadi kesalahan pada layanan AI. Silakan coba lagi.' });

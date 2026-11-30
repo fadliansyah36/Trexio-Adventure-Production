@@ -239,8 +239,7 @@ export default function Wishlist() {
                         className="group bg-card border border-border rounded-2xl overflow-hidden hover:shadow-lg transition-all flex flex-col justify-between"
                       >
                         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                          <img
-                            {item.image ? (
+                          {item.image ? (
                               <img src={item.image} alt={item.title || "Wishlist item"} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs">Gambar belum tersedia</div>

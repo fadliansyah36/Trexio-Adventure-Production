@@ -61,7 +61,7 @@ class AIRecommendationConfigService {
     return JSON.parse(JSON.stringify(this.config));
   }
 
-  updateConfig(updatedConfig, userEmail = 'admin@trexio.id') {
+  updateConfig(updatedConfig, userEmail = 'system') {
     if (updatedConfig.weights) {
       Object.keys(updatedConfig.weights).forEach((k) => {
         const val = Number(updatedConfig.weights[k]);
