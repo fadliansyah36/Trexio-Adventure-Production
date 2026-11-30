@@ -365,6 +365,7 @@ Ekstrak Parameter JSON:
     const trips = dbStores.trips || [];
     const rentals = dbStores.rentals || [];
     const vendors = dbStores.vendors || [];
+    const destinations = dbStores.destinations || [];
     const reviews = dbStores.reviews || [];
     const bookings = dbStores.bookings || [];
 
@@ -523,51 +524,51 @@ Ekstrak Parameter JSON:
         ? item.meeting_points
         : item.meeting_point
         ? [item.meeting_point]
-        : ['Basecamp Resmi / Point Penjemputan'];
+        : [];
 
       const includedList = Array.isArray(item.included) && item.included.length > 0
         ? item.included
         : Array.isArray(item.includes) && item.includes.length > 0
         ? item.includes
-        : ['Tiket Simaksi & Asuransi', 'Guide Terlisensi & Team Ops', 'Tenda & Perlengkapan Camp', 'Makan Fresh Selama Trip'];
+        : [];
 
       const excludedList = Array.isArray(item.excluded) && item.excluded.length > 0
         ? item.excluded
         : Array.isArray(item.excludes) && item.excludes.length > 0
         ? item.excludes
-        : ['Pengeluaran Pribadi', 'Transportasi Menuju Meeting Point'];
+        : [];
 
       return {
         id: item.id,
         type: item.type || 'trip',
         title: item.title || item.name,
         slug: item.slug || item.id,
-        category: item.category || (item.type === 'rental' ? 'Rental Gear' : 'Open Trip'),
-        destination: item.destination || item.region || 'Indonesia',
+        category: item.category || (item.type === 'rental' ? 'Rental Gear' : null),
+        destination: item.destination || item.region || null,
         region: item.region || item.destination,
-        price: Number(item.price || 0),
-        original_price: item.original_price ? Number(item.original_price) : Math.round(Number(item.price || 0) * 1.25),
-        formatted_price: `Rp ${Number(item.price || 0).toLocaleString('id-ID')}`,
-        difficulty: item.difficulty || 'Pemula',
-        duration: item.duration || (item.duration_days ? `${item.duration_days}H${item.duration_days - 1}M` : '2D1N'),
-        rating: item.meta?.rating || item.rating || 4.9,
-        review_count: item.meta?.review_count || item.total_reviews || 12,
-        seats_left: item.available_slots ?? item.seats_left ?? item.available_quota ?? 8,
-        quota: item.quota || item.max_quota || 15,
-        available_quota: item.available_slots ?? item.seats_left ?? item.available_quota ?? 8,
+        price: item.price === undefined || item.price === null ? null : Number(item.price),
+        original_price: item.original_price === undefined || item.original_price === null ? null : Number(item.original_price),
+        formatted_price: item.price === undefined || item.price === null ? null : `Rp ${Number(item.price).toLocaleString('id-ID')}`,
+        difficulty: item.difficulty || null,
+        duration: item.duration || (item.duration_days ? `${item.duration_days}H${item.duration_days - 1}M` : null),
+        rating: item.meta?.rating ?? item.rating ?? null,
+        review_count: item.meta?.review_count ?? item.total_reviews ?? null,
+        seats_left: item.available_slots ?? item.seats_left ?? item.available_quota ?? null,
+        quota: item.quota ?? item.max_quota ?? null,
+        available_quota: item.available_slots ?? item.seats_left ?? item.available_quota ?? null,
         cover_image: item.cover_image || item.image,
-        gallery: Array.isArray(item.gallery) && item.gallery.length > 0 ? item.gallery : [item.cover_image || item.image],
+        gallery: Array.isArray(item.gallery) && item.gallery.length > 0 ? item.gallery : (item.cover_image || item.image ? [item.cover_image || item.image] : []),
         description: item.description || '',
         itinerary: Array.isArray(item.itinerary) ? item.itinerary : [],
         included: includedList,
         excluded: excludedList,
         meeting_points: meetingPoints,
         meeting_point: meetingPoints[0],
-        simaksi_included: item.simaksi_included ?? true,
-        vendor_id: item.vendor_id || (vendor ? vendor.id : 'vendor_default'),
-        vendor_name: vendor ? (vendor.brand_name || vendor.name) : (item.vendor_name || item.organizer || 'Official TREXIO Partner'),
-        vendor_verified: vendor ? vendor.status === 'active' || vendor.is_verified || vendor.status === 'verified' : true,
-        badges: item.badges || ['Terverifikasi', 'Penjamin Kuota'],
+        simaksi_included: item.simaksi_included ?? null,
+        vendor_id: item.vendor_id || vendor?.id || null,
+        vendor_name: vendor?.brand_name || vendor?.name || item.vendor_name || item.organizer || null,
+        vendor_verified: vendor ? vendor.status === 'active' || vendor.is_verified || vendor.status === 'verified' : null,
+        badges: Array.isArray(item.badges) ? item.badges : [],
         departure_dates: item.departure_dates || [],
         search_score: item.search_score,
         is_alternative: Boolean(item.is_alternative),
@@ -672,19 +673,19 @@ Ekstrak Parameter JSON:
         badge: 'Vendor Verified',
       }));
 
-    // Matching Destinations & Mountains
-    const defaultDests = [
-      { name: 'Gunung Rinjani', location: 'Lombok, NTB', count: '12 Trip' },
-      { name: 'Gunung Prau', location: 'Dieng, Jawa Tengah', count: '18 Trip' },
-      { name: 'Labuan Bajo', location: 'Nusa Tenggara Timur', count: '8 Trip' },
-      { name: 'Gunung Bromo', location: 'Probolinggo, Jatim', count: '15 Trip' },
-      { name: 'Gunung Papandayan', location: 'Garut, Jawa Barat', count: '6 Trip' },
-      { name: 'Gunung Gede', location: 'Cianjur, Jawa Barat', count: '10 Trip' },
-      { name: 'Gunung Merbabu', location: 'Boyolali, Jawa Tengah', count: '14 Trip' },
-    ];
-    const matchingDests = defaultDests.filter((d) =>
-      d.name.toLowerCase().includes(q) || d.location.toLowerCase().includes(q)
-    );
+    // Destinations come only from the database-backed destination collection.
+    const matchingDests = destinations
+      .filter((destination) => {
+        const name = String(destination.name || destination.title || '').toLowerCase();
+        const location = String(destination.location || destination.region || '').toLowerCase();
+        return name.includes(q) || location.includes(q);
+      })
+      .slice(0, 6)
+      .map((destination) => ({
+        id: destination.id || destination.slug,
+        name: destination.name || destination.title,
+        location: destination.location || destination.region || null,
+      }));
 
     return {
       query: rawQ,
@@ -693,13 +694,7 @@ Ekstrak Parameter JSON:
       rentals: matchingRentals,
       vendors: matchingVendors,
       destinations: matchingDests,
-      popular: [
-        'Gunung Prau Dieng',
-        'Open Trip Rinjani',
-        'Sewa Tenda Dome 4P',
-        'Guide Gunung APGI',
-        'Gunung Bromo Sunrise',
-      ],
+      popular: [],
     };
   }
 

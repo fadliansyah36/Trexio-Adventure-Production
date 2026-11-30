@@ -3750,18 +3750,6 @@ api.get('/coupons/validate/:code', (req, res) => {
 });
 
 // --- Preparation Packing Checklist Helpers ---
-const DEFAULT_GLOBAL_PACKING = [
-  { id: 'c-1', label: 'Carrier / Ransel & Raincover', checked: true, category: 'Wajib', is_custom: false },
-  { id: 'c-2', label: 'Sepatu / Sandal Gunung', checked: true, category: 'Wajib', is_custom: false },
-  { id: 'c-3', label: 'Jaket Mountain / Windproof', checked: false, category: 'Wajib', is_custom: false },
-  { id: 'c-4', label: 'Headlamp / Senter & Baterai Cadangan', checked: false, category: 'Wajib', is_custom: false },
-  { id: 'c-5', label: 'Sleeping Bag & Matras Camping', checked: false, category: 'Logistik', is_custom: false },
-  { id: 'c-6', label: 'Kotak P3K & Obat-obatan Pribadi', checked: false, category: 'Pribadi', is_custom: false },
-  { id: 'c-7', label: 'Botol Air Tumbler & Air Minum', checked: false, category: 'Pribadi', is_custom: false },
-  { id: 'c-8', label: 'Jas Hujan / Poncho', checked: false, category: 'Wajib', is_custom: false },
-  { id: 'c-9', label: 'Trash Bag / Kantong Sampah Zero Waste', checked: false, category: 'Eko', is_custom: false },
-];
-
 function getOrCreateBookingChecklist(booking) {
   if (!booking) return [];
   if (!Array.isArray(booking.packing_checklist) || booking.packing_checklist.length === 0) {
@@ -3777,16 +3765,6 @@ function getOrCreateBookingChecklist(booking) {
         is_custom: false
       }));
     }
-
-    const existingLabels = new Set(initialItems.map(i => String(i.label).toLowerCase()));
-    DEFAULT_GLOBAL_PACKING.forEach((defItem) => {
-      if (!existingLabels.has(defItem.label.toLowerCase())) {
-        initialItems.push({
-          ...defItem,
-          id: `c-${initialItems.length + 1}-${Math.random().toString(36).substring(2, 6)}`
-        });
-      }
-    });
 
     booking.packing_checklist = initialItems;
   }
@@ -8249,11 +8227,11 @@ api.get('/reviews/:item_type/:item_id', (req, res) => {
   const { item_type, item_id } = req.params;
   const filtered = reviews.filter(r => r.item_type === item_type && r.item_id === item_id);
   const total = filtered.length;
-  const avg = total > 0 ? (filtered.reduce((sum, r) => sum + r.rating, 0) / total).toFixed(1) : '5.0';
+  const avg = total > 0 ? (filtered.reduce((sum, r) => sum + r.rating, 0) / total).toFixed(1) : null;
   res.json({
     reviews: filtered,
     total,
-    average: Number(avg),
+    average: avg === null ? null : Number(avg),
   });
 });
 
@@ -8322,7 +8300,7 @@ api.post('/reviews', requireAuth, (req, res) => {
   if (trip) {
     const itemRevs = reviews.filter(r => r.item_id === trip.id);
     const totalR = itemRevs.length;
-    const avgR = totalR > 0 ? (itemRevs.reduce((sum, r) => sum + r.rating, 0) / totalR) : 5.0;
+    const avgR = itemRevs.reduce((sum, r) => sum + r.rating, 0) / totalR;
     trip.rating = Number(avgR.toFixed(1));
     trip.reviews_count = totalR;
 
