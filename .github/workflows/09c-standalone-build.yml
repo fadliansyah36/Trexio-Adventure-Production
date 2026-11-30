@@ -42,6 +42,14 @@ jobs:
           cache-dependency-path: apps/api/package.json
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - name: Check changed API module syntax
+        run: |
+          node --check modules/ai/services/ai-smart-search.service.js
+          node --check modules/ai/services/ai-adventure-intelligence.service.js
+          node --check modules/ai/services/ai-seo.service.js
+          node --check modules/ai/services/ai-evaluation.service.js
+          node --check modules/runtime/businessState.js
+          node --check modules/repositories/appDocumentRepository.js
 
   web:
     runs-on: ubuntu-latest
