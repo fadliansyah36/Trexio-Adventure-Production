@@ -176,6 +176,11 @@ app.use((req, res, next) => {
 
 const nowISO = () => new Date().toISOString();
 
+// The request-scoped business state module must be initialized before its
+// proxy is referenced. Keeping this import above the proxy declaration avoids
+// a CommonJS temporal-dead-zone ReferenceError during API startup.
+const businessState = require('./modules/runtime/businessState');
+
 // [CLEANUP] All hardcoded/demo/seed users removed. Users now live in Supabase
 // PostgreSQL and are hydrated on boot. A single admin is seeded from env vars
 // (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD) into both Supabase Auth and the DB.
@@ -195,7 +200,6 @@ const vendorRepository = require('./modules/repositories/vendorRepository');
 const bookingRepository = require('./modules/repositories/bookingRepository');
 const paymentRepository = require('./modules/repositories/paymentRepository');
 const paymentWebhookRepository = require('./modules/repositories/paymentWebhookRepository');
-const businessState = require('./modules/runtime/businessState');
 
 // System Live Health & Strict Connection Status
 const systemHealth = {
