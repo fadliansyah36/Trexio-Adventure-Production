@@ -11,14 +11,11 @@ const tenants = [
   { id: 'tenant_b', slug: 'beta', owner_user_id: 'owner_b' },
   { id: 'tenant_default', slug: 'default', owner_user_id: 'owner_default' },
 ];
-const defaultTenant = tenants[2];
-
 function decision(user, roles, requestedTenantId) {
   const target = resolveTenantForRequest({
     requestedTenantId,
     user,
     tenants,
-    defaultTenant,
   });
   return { target, access: assertTenantAccess({ user, userRoles: roles, targetTenant: target }) };
 }
@@ -51,6 +48,14 @@ for (const role of ['super_admin', 'admin']) {
   const { access } = decision({ id: 'platform', tenant_id: 'tenant_a' }, [role], 'tenant_b');
   assert.strictEqual(access.allowed, true);
   assert.strictEqual(access.reason, 'global_role');
+}
+
+// A global role without a requested or assigned tenant does not inherit the default tenant.
+{
+  const { target, access } = decision({ id: 'platform', tenant_id: null }, ['super_admin'], null);
+  assert.strictEqual(target, null);
+  assert.strictEqual(access.allowed, false);
+  assert.strictEqual(access.reason, 'missing_context');
 }
 
 // A tenant-scoped user with no tenant must fail closed; the default tenant is never implicit.
