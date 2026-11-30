@@ -10010,9 +10010,7 @@ api.post(['/payment', '/payments'], requireAuth, (req, res) => {
 });
 
 // Simulation endpoint for test environments
-api.post('/payments/midtrans/simulate-paid/:booking_id', requireAuth, (req, res) => {
-  return res.status(410).json({ detail: 'Simulasi pembayaran telah dinonaktifkan permanen. Gunakan alur pembayaran Midtrans resmi.' });
-});
+
 
 // Audit Timeline for Super Admin Payment Monitoring
 api.get('/admin/payments/audit-timeline/:booking_id', requireAdmin, (req, res) => {

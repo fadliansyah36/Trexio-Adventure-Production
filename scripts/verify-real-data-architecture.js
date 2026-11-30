@@ -14,7 +14,7 @@ const findings = [];
 const STATIC_METADATA = new Set([
   'apps/api/modules/ai/services/ai-adventure-intelligence.service.js:categories',
   'apps/api/modules/ai/services/ai-adventure-intelligence.service.js:contacts',
-  'apps/api/modules/ai/modules/ai-adventure-intelligence.service.js:emergencyProtocols',
+  'apps/api/modules/ai/services/ai-adventure-intelligence.service.js:emergencyProtocols',
   'apps/api/modules/ai/services/ai-evaluation.service.js:capabilities',
   'apps/api/modules/ai/services/ai-seo.service.js:DEFAULT_NEWS_SOURCES',
   'apps/api/modules/ai/services/ai-smart-search.service.js:KNOWN_MOUNTAIN_DICTIONARY',
