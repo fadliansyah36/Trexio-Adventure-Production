@@ -34,8 +34,8 @@ const repos = {
   payments: source('apps/api/modules/repositories/paymentRepository.js'),
 };
 
-if (isolation.includes('return tenant || null;') && isolation.includes('return tenant || defaultTenant || null;')) {
-  pass('tenant_resolution_fail_closed', 'Non-global users no longer inherit the default tenant; global roles may use explicit/default platform context.');
+if (isolation.includes('return tenant || null;') && !isolation.includes('defaultTenant || null')) {
+  pass('tenant_resolution_fail_closed', 'Unknown or missing tenant context never falls through to a default tenant, including for global roles.');
 } else {
   fail('tenant_resolution_fail_closed', 'Tenant resolver does not show the required fail-closed/non-global behavior.');
 }
