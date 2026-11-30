@@ -14,7 +14,6 @@ function resolveTenantForRequest({
   requestedTenantSlug,
   user,
   tenants,
-  defaultTenant,
 }) {
   const list = Array.isArray(tenants) ? tenants : [];
   let tenant = null;
@@ -35,18 +34,10 @@ function resolveTenantForRequest({
       ) || null;
   }
 
-  // Never synthesize a tenant for a non-global user. An implicit/default tenant
-  // would turn a missing tenant context into cross-tenant access.
-  if (
-    user &&
-    !Array.from(GLOBAL_ROLES).some((role) =>
-      Array.isArray(user.roles) ? user.roles.includes(role) : user.role === role
-    )
-  ) {
-    return tenant || null;
-  }
-
-  return tenant || defaultTenant || null;
+  // A missing or unknown tenant never falls through to a default tenant.
+  // Global authorization is evaluated separately by assertTenantAccess; it does
+  // not manufacture a tenant context for tenant-scoped routes.
+  return tenant || null;
 }
 
 function assertTenantAccess({ user, userRoles, targetTenant }) {
