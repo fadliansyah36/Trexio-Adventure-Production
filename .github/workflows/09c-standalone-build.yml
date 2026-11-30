@@ -92,3 +92,6 @@ jobs:
       - run: npm run verify:09d-dependencies
       - run: npm run verify:09c-post-extraction
       - run: npm run verify:09e-09f
+      - run: npm run verify:10p2-global-state
+      - run: npm run verify:10p2-server-global-state
+      - run: npm run verify:real-data-architecture
