@@ -2,7 +2,10 @@ import { api } from "@/lib/api";
 
 function listPayload(data) {
   if (Array.isArray(data)) return data;
-  return Array.isArray(data?.items) ? data.items : [];
+  if (!data || !Array.isArray(data.items)) {
+    throw new Error("Invalid marketplace list response from API");
+  }
+  return data.items;
 }
 
 export const marketplaceService = {
@@ -15,11 +18,11 @@ export const marketplaceService = {
     return res.data;
   },
   async updateTrip(id, payload) {
-    const res = await api.put(`/admin/trips/${encodeURIComponent(id)}`, payload);
+    const res = await api.put("/admin/trips/" + encodeURIComponent(id), payload);
     return res.data;
   },
   async deleteTrip(id) {
-    const res = await api.delete(`/admin/trips/${encodeURIComponent(id)}`);
+    const res = await api.delete("/admin/trips/" + encodeURIComponent(id));
     return res.data;
   },
 };

@@ -16,9 +16,9 @@ function normalizePage(value) {
 }
 
 function applyFilters(trips, filters = {}) {
-  let result = trips.filter((trip) => trip && trip.published !== false);
+  let result = trips.filter((trip) => trip && trip.published === true && trip.status === 'published');
 
-  if (filters.category) result = result.filter((trip) => trip.category === filters.category);
+  if (filters.category) result = result.filter((trip) => String(trip.category || '').toLowerCase() === String(filters.category).toLowerCase());
   if (filters.region) result = result.filter((trip) => trip.region === filters.region);
   if (filters.difficulty) result = result.filter((trip) => trip.difficulty === filters.difficulty);
 
@@ -55,7 +55,7 @@ function applyFilters(trips, filters = {}) {
 }
 
 async function listTrips(filters = {}, context = {}) {
-  const trips = await tripRepository.list({ tenantId: context.tenantId });
+  const trips = await tripRepository.list(context);
   const filtered = applyFilters(trips, filters);
   const limit = normalizeLimit(filters.limit);
   const page = normalizePage(filters.page);
@@ -70,12 +70,12 @@ async function listTrips(filters = {}, context = {}) {
 }
 
 async function listFeatured(limit = 6, context = {}) {
-  const trips = await tripRepository.list({ tenantId: context.tenantId });
+  const trips = await tripRepository.list(context);
   return applyFilters(trips).slice(0, normalizeLimit(limit, 6));
 }
 
 async function findTrip(id, context = {}) {
-  return tripRepository.findById(id, { tenantId: context.tenantId });
+  return tripRepository.findById(id, context);
 }
 
 async function enrichTripWithVendor(trip, context = {}) {

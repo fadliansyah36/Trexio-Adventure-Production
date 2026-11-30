@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api, apiFetch, formatRupiah } from "@/lib/api";
+import marketplaceService from "@/services/marketplaceService";
 import { resolveTripDates } from "@/lib/tripDates";
 import { addItemToCart } from "@/lib/cartStorage";
 import { useCompare } from "@/context/CompareContext";
@@ -60,7 +61,7 @@ export default function TripDetail() {
   }, [trip]);
 
   // Reviews state & Audit eligibility
-  const [reviewsData, setReviewsData] = useState({ reviews: [], total: 0, average: 5.0 });
+  const [reviewsData, setReviewsData] = useState({ reviews: [], total: 0, average: null });
   const [eligibility, setEligibility] = useState({ eligible: false, already_reviewed: false, reason: "", booking_id: null });
   const [newRating, setNewRating] = useState(5);
   const [newComment, setNewComment] = useState("");
@@ -87,13 +88,17 @@ export default function TripDetail() {
   useEffect(() => {
     marketplaceService.getTrip(id).then((data) => {
       setTrip(data);
-      const batches = resolveTripDates(r.data);
+      const batches = resolveTripDates(data);
       if (batches.length > 0) {
         setSelectedTripDate(batches[0].date);
       }
-      const targetId = r.data.id || id;
+      const targetId = data.id || id;
       loadReviews(targetId);
       loadEligibility(targetId);
+    }).catch((error) => {
+      console.error("[Trip Detail] Failed to load trip", error);
+      setTrip(null);
+      toast.error("Data trip tidak dapat dimuat. Silakan coba kembali.");
     });
 
     apiFetch("/wishlist")

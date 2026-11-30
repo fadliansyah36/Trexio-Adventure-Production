@@ -2,11 +2,14 @@ import { api } from "@/lib/api";
 
 function listPayload(data) {
   if (Array.isArray(data)) return { items: data, total: data.length, page: 1, limit: data.length };
+  if (!data || !Array.isArray(data.items)) {
+    throw new Error("Invalid marketplace list response from API");
+  }
   return {
-    items: Array.isArray(data?.items) ? data.items : [],
-    total: Number.isFinite(Number(data?.total)) ? Number(data.total) : 0,
-    page: Number(data?.page || 1),
-    limit: Number(data?.limit || 50),
+    items: data.items,
+    total: Number.isFinite(Number(data.total)) ? Number(data.total) : data.items.length,
+    page: Number.isFinite(Number(data.page)) ? Number(data.page) : 1,
+    limit: Number.isFinite(Number(data.limit)) ? Number(data.limit) : data.items.length,
   };
 }
 
@@ -17,15 +20,24 @@ export const marketplaceService = {
   },
   async listFeatured(limit = 6) {
     const res = await api.get("/trips/featured", { params: { limit } });
-    return Array.isArray(res.data) ? res.data : Array.isArray(res.data?.items) ? res.data.items : [];
+    if (Array.isArray(res.data)) return res.data;
+    if (Array.isArray(res.data?.items)) return res.data.items;
+    throw new Error("Invalid featured marketplace response from API");
   },
   async getTrip(id) {
-    const res = await api.get(`/trips/${encodeURIComponent(id)}`);
+    if (!id) throw new Error("Trip id is required");
+    const res = await api.get("/trips/" + encodeURIComponent(id));
+    if (!res.data || typeof res.data !== "object" || Array.isArray(res.data) || !res.data.id) {
+      throw new Error("Invalid trip detail response from API");
+    }
     return res.data;
   },
   async listCategory(slug, params = {}) {
-    const res = await api.get(`/categories/${encodeURIComponent(slug)}`, { params });
-    return { ...res.data, items: Array.isArray(res.data?.items) ? res.data.items : [] };
+    const res = await api.get("/categories/" + encodeURIComponent(slug), { params });
+    if (!res.data || !Array.isArray(res.data.items)) {
+      throw new Error("Invalid category response from API");
+    }
+    return res.data;
   },
 };
 

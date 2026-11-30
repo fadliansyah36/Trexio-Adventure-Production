@@ -25,50 +25,71 @@ function hydrate(row) {
     slug: row.slug,
     status: row.status,
     rating: row.rating !== null ? Number(row.rating) : undefined,
-    total_trips: row.total_trips || 0,
-    documents: row.documents || data.documents || {},
+    total_trips: row.total_trips,
+    documents: row.documents || data.documents || null,
     created_at: row.created_at || data.created_at,
     updated_at: row.updated_at || data.updated_at,
-    tenant_id: row.tenant_id || data.tenant_id || null,
+    tenant_id: row.tenant_id,
   };
 }
 
-async function list({ tenantId } = {}) {
+async function list(options = {}) {
   const p = getPool();
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
+  if (!options.tenantId && options.global !== true && options.legacyRuntime !== true) {
+    throw new Error('Vendor list requires trusted tenant or global scope');
+  }
   const result = await p.query(
-    `SELECT ${SELECT_COLUMNS} FROM vendors
-     WHERE ($1::text IS NULL OR tenant_id = $1)
-     ORDER BY created_at ASC, id ASC`,
-    [tenantId ? String(tenantId) : null]
+    options.tenantId
+      ? 'SELECT ' + SELECT_COLUMNS + ' FROM vendors WHERE tenant_id = $1 ORDER BY created_at ASC, id ASC'
+      : 'SELECT ' + SELECT_COLUMNS + ' FROM vendors ORDER BY created_at ASC, id ASC',
+    options.tenantId ? [String(options.tenantId)] : []
   );
   return result.rows.map(hydrate);
 }
 
-async function findById(id, { tenantId } = {}) {
+async function findById(id, options = {}) {
   if (!id) return null;
   const p = getPool();
-  if (!p) return null;
+  if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
+  let where;
+  let values;
+  if (options.tenantId) {
+    where = 'id = $1 AND tenant_id = $2';
+    values = [String(id), String(options.tenantId)];
+  } else if (options.publicOnly === true) {
+    where = "id = $1 AND tenant_id IS NOT NULL AND status IN ('verified', 'active')";
+    values = [String(id)];
+  } else if (options.global === true || options.legacyRuntime === true) {
+    where = 'id = $1';
+    values = [String(id)];
+  } else {
+    throw new Error('Vendor lookup requires trusted tenant, public, or global scope');
+  }
   const result = await p.query(
-    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE id = $1 AND ($2::text IS NULL OR tenant_id = $2) LIMIT 1`,
-    [String(id), tenantId ? String(tenantId) : null]
+    'SELECT ' + SELECT_COLUMNS + ' FROM vendors WHERE ' + where + ' LIMIT 1',
+    values
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;
 }
 
-async function findByUserId(userId, { tenantId } = {}) {
+async function findByUserId(userId, options = {}) {
+  const tenantId = options.tenantId;
   if (!userId) return null;
+  if (!options.tenantId && options.global !== true && options.legacyRuntime !== true) throw new Error('Vendor user lookup requires trusted tenant or global scope');
   const p = getPool();
-  if (!p) return null;
+  if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
   const result = await p.query(
-    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE user_id = $1 AND ($2::text IS NULL OR tenant_id = $2) LIMIT 1`,
-    [String(userId), tenantId ? String(tenantId) : null]
+    tenantId ? `SELECT ${SELECT_COLUMNS} FROM vendors WHERE user_id = $1 AND tenant_id = $2 LIMIT 1` : `SELECT ${SELECT_COLUMNS} FROM vendors WHERE user_id = $1 LIMIT 1`,
+    tenantId ? [String(userId), String(tenantId)] : [String(userId)]
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;
 }
 
 async function save(vendor) {
   if (!vendor || !vendor.id) throw new Error('Vendor id is required');
+  if (typeof vendor.brand_name !== 'string' || !vendor.brand_name.trim()) throw new Error('Vendor brand_name is required');
+  if (!vendor.status) throw new Error('Vendor status is required');
   if (!vendor.tenant_id) throw new Error('Vendor tenant_id is required; default tenant assignment is prohibited');
   const p = getPool();
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
@@ -94,11 +115,11 @@ async function save(vendor) {
     [
       String(vendor.id),
       vendor.user_id ? String(vendor.user_id) : null,
-      String(vendor.brand_name || 'Mitra TREXIO'),
+      vendor.brand_name.trim(),
       vendor.slug || null,
-      vendor.status || 'active',
-      Number.isFinite(Number(vendor.rating)) ? Number(vendor.rating) : 5,
-      Number.isFinite(Number(vendor.total_trips)) ? Number(vendor.total_trips) : 0,
+      vendor.status,
+      vendor.rating === undefined ? null : Number(vendor.rating),
+      vendor.total_trips === undefined ? null : Number(vendor.total_trips),
       JSON.stringify(vendor.documents || {}),
       JSON.stringify(data),
       String(vendor.tenant_id),
@@ -110,11 +131,10 @@ async function save(vendor) {
 
 async function remove(id, { tenantId } = {}) {
   if (!id) return false;
+  if (!tenantId) throw new Error('Vendor delete requires trusted tenant scope');
   const p = getPool();
-  if (!p) return false;
-  const result = tenantId
-    ? await p.query('DELETE FROM vendors WHERE id = $1 AND tenant_id = $2', [String(id), String(tenantId)])
-    : await p.query('DELETE FROM vendors WHERE id = $1', [String(id)]);
+  if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
+  const result = await p.query('DELETE FROM vendors WHERE id = $1 AND tenant_id = $2', [String(id), String(tenantId)]);
   return result.rowCount > 0;
 }
 

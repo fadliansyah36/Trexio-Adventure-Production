@@ -60,8 +60,8 @@ function current() {
 async function loadCollection(name) {
   const cfg = ARRAY_CONFIG[name];
   if (cfg?.kind === 'users') return loadUsersFromSupabasePostgres();
-  if (cfg?.kind === 'vendor') return vendorRepository.list();
-  if (cfg?.kind === 'trip') return tripRepository.list();
+  if (cfg?.kind === 'vendor') return vendorRepository.list({ legacyRuntime: true });
+  if (cfg?.kind === 'trip') return tripRepository.list({ legacyRuntime: true });
   if (cfg?.kind === 'booking') return bookingRepository.list();
   if (cfg?.kind === 'payment') return paymentRepository.list();
   return appDocumentRepository.list(name);
@@ -86,7 +86,7 @@ async function saveCollection(name, docs, before) {
   if (cfg?.kind === 'trip') {
     const afterIds = new Set();
     for (const doc of currentDocs) if (doc?.id) { afterIds.add(String(doc.id)); await tripRepository.save(doc); }
-    for (const id of previous.keys()) if (!afterIds.has(id)) await tripRepository.remove(id);
+    for (const id of previous.keys()) if (!afterIds.has(id)) await tripRepository.remove(id, { legacyRuntime: true });
     return;
   }
   if (cfg?.kind === 'booking') {

@@ -23,65 +23,11 @@ function registerMarketplaceRoutes({
   authLimiter,
   marketplaceService,
 }) {
-api.get('/categories/:slug', (req, res) => {
-  const slug = req.params.slug.toLowerCase();
-  const baseItems = category_items[slug] || [];
-
-  const matchedTrips = trips.filter(t => (t.category || 'open-trip').toLowerCase() === slug).map(t => {
-    const enriched = enrichTripWithVendor(t);
-    const specsList = Array.isArray(enriched.specs) && enriched.specs.length > 0
-      ? enriched.specs
-      : (Array.isArray(enriched.included) && enriched.included.length > 0 ? enriched.included.slice(0, 3) : []);
-
-    return {
-      id: enriched.id,
-      title: enriched.title,
-      category: enriched.category,
-      provider: enriched.vendor_name,
-      vendor_verified: enriched.vendor_verified,
-      location: enriched.destination || enriched.mountain || 'Indonesia',
-      price: enriched.price,
-      price_unit: enriched.price_unit || (
-        slug === 'rental-gear' ? 'hari' :
-        slug === 'guide' || slug === 'porter' ? 'hari' :
-        slug === 'homestay' || slug === 'camping-ground' || slug === 'basecamp' ? 'malam' :
-        slug === 'shuttle' || slug === 'transportasi' ? 'trip' :
-        slug === 'wisata-alam' || slug === 'event' ? 'tiket' : 'orang'
-      ),
-      rating: enriched.rating ?? null,
-      reviews_count: enriched.reviews_count ?? 0,
-      badge: enriched.badge || (enriched.vendor_verified ? 'Partner Verifikasi' : 'Mitra Trexio'),
-      image: enriched.cover_image || enriched.images?.[0] || null,
-      description: enriched.description,
-      specs: specsList,
-      trip_id: enriched.id,
-      vendor_id: enriched.vendor_id,
-      unit_stock: enriched.unit_stock,
-      condition: enriched.condition,
-      pickup_point: enriched.pickup_point,
-      vehicle_type: enriched.vehicle_type,
-      license: enriched.license,
-      available_dates: (enriched.available_dates && enriched.available_dates.length > 0) ? enriched.available_dates : (enriched.departure_dates || []),
-      departure_dates: enriched.departure_dates || []
-    };
-  });
-
-  const combined = [...matchedTrips, ...baseItems];
-  res.json({
-    slug,
-    count: combined.length,
-    items: combined
-  });
-});
-api.get('/destinations', (req, res) => {
-  res.json(destinations);
-});
-
   function getMarketplaceTenantContext(req) {
-    if (!req.user) return {};
+    if (!req.user) return { publicOnly: true };
     const roles = typeof getUserRoles === 'function' ? getUserRoles(req.user) : [req.user.role];
     const isGlobal = roles.includes('super_admin') || roles.includes('admin');
-    if (isGlobal) return {};
+    if (isGlobal) return { global: true };
     if (!req.user.tenant_id) {
       const error = new Error('Authenticated tenant-scoped user has no tenant_id');
       error.code = 'TENANT_CONTEXT_REQUIRED';
@@ -90,58 +36,95 @@ api.get('/destinations', (req, res) => {
     return { tenantId: String(req.user.tenant_id) };
   }
 
+  api.get('/categories/:slug', async (req, res) => {
+    try {
+      const slug = String(req.params.slug || '').trim().toLowerCase();
+      if (!slug) return res.status(400).json({ success: false, error: 'Category is required' });
+      const tenantContext = getMarketplaceTenantContext(req);
+      const result = await marketplaceService.listTrips({
+        category: slug, limit: req.query.limit || 100, page: req.query.page || 1,
+      }, tenantContext);
+      const items = await Promise.all(result.items.map(async (trip) => {
+        const enriched = await marketplaceService.enrichTripWithVendor(trip, tenantContext);
+        return {
+          id: enriched.id,
+          title: enriched.title,
+          category: enriched.category,
+          provider: enriched.vendor_name || null,
+          vendor_verified: enriched.vendor_verified === true,
+          location: enriched.destination || enriched.mountain || null,
+          price: enriched.price,
+          price_unit: enriched.price_unit || null,
+          rating: enriched.rating ?? null,
+          reviews_count: enriched.reviews_count ?? null,
+          badge: enriched.badge || null,
+          image: enriched.cover_image || enriched.images?.[0] || null,
+          description: enriched.description || null,
+          specs: Array.isArray(enriched.specs) ? enriched.specs : [],
+          trip_id: enriched.id,
+          vendor_id: enriched.vendor_id || null,
+          unit_stock: enriched.unit_stock ?? null,
+          condition: enriched.condition || null,
+          pickup_point: enriched.pickup_point || null,
+          vehicle_type: enriched.vehicle_type || null,
+          license: enriched.license || null,
+          available_dates: Array.isArray(enriched.available_dates) ? enriched.available_dates : [],
+          departure_dates: Array.isArray(enriched.departure_dates) ? enriched.departure_dates : [],
+        };
+      }));
+      return res.json({ slug, count: result.total, items });
+    } catch (err) {
+      console.error('[API /categories/:slug Error]', err.message);
+      return res.status(err.code === 'TENANT_CONTEXT_REQUIRED' ? 403 : 503).json({
+        success: false,
+        error: err.code === 'TENANT_CONTEXT_REQUIRED' ? 'Tenant context is required' : 'Category data service unavailable',
+      });
+    }
+  });
+
+  api.get('/destinations', (req, res) => {
+    try {
+      return res.json(destinations);
+    } catch (err) {
+      console.error('[API /destinations Error]', err.message);
+      return res.status(503).json({ success: false, error: 'Destination data service unavailable' });
+    }
+  });
+
   api.get('/trips', async (req, res) => {
     try {
-      const { q, category, region, difficulty, min_price, max_price, sort, limit, page, smart } = req.query;
+      const { q, category, region, difficulty, min_price, max_price, sort, limit, page } = req.query;
       const tenantContext = getMarketplaceTenantContext(req);
-
-      if (q || smart === 'true') {
-        const dbStores = { trips, rentals, vendors, reviews, bookings, wishlists };
-        const searchRes = await aiSmartSearchService.search({
-          query: q || '',
-          category,
-          region,
-          difficulty,
-          min_price,
-          max_price,
-          sort,
-          limit: limit ? Number(limit) : 50,
-          page: page ? Number(page) : 1,
-          user: req.user || null,
-          dbStores,
-        });
-        return res.json(searchRes.results.map(enrichTripWithVendor));
-      }
-
       const result = await marketplaceService.listTrips({
-        q,
-        category,
-        region,
-        difficulty,
-        min_price,
-        max_price,
-        sort,
-        limit,
-        page,
+        q, category, region, difficulty, min_price, max_price, sort, limit, page,
       }, tenantContext);
-
-      const items = await Promise.all(result.items.map((trip) => marketplaceService.enrichTripWithVendor(trip, tenantContext)));
-      res.json({ ...result, items });
+      const items = await Promise.all(result.items.map((trip) =>
+        marketplaceService.enrichTripWithVendor(trip, tenantContext)
+      ));
+      return res.json({ ...result, items });
     } catch (err) {
       console.error('[API /trips Error]', err.message);
-      res.status(503).json({ success: false, error: 'Marketplace data service unavailable' });
+      return res.status(err.code === 'TENANT_CONTEXT_REQUIRED' ? 403 : 503).json({
+        success: false,
+        error: err.code === 'TENANT_CONTEXT_REQUIRED' ? 'Tenant context is required' : 'Marketplace data service unavailable',
+      });
     }
   });
 
   api.get('/trips/featured', async (req, res) => {
     try {
       const tenantContext = getMarketplaceTenantContext(req);
-      const featured = await marketplaceService.listFeatured(6, tenantContext);
-      const items = await Promise.all(featured.map((trip) => marketplaceService.enrichTripWithVendor(trip, tenantContext)));
-      res.json(items);
+      const featured = await marketplaceService.listFeatured(req.query.limit || 6, tenantContext);
+      const items = await Promise.all(featured.map((trip) =>
+        marketplaceService.enrichTripWithVendor(trip, tenantContext)
+      ));
+      return res.json(items);
     } catch (err) {
       console.error('[API /trips/featured Error]', err.message);
-      res.status(503).json({ success: false, error: 'Marketplace data service unavailable' });
+      return res.status(err.code === 'TENANT_CONTEXT_REQUIRED' ? 403 : 503).json({
+        success: false,
+        error: err.code === 'TENANT_CONTEXT_REQUIRED' ? 'Tenant context is required' : 'Marketplace data service unavailable',
+      });
     }
   });
 
@@ -155,14 +138,7 @@ api.get('/destinations', (req, res) => {
       res.json(suggestions);
     } catch (err) {
       console.error('[API /search/suggestions Error]', err.message);
-      res.json({
-        query: req.query.q || '',
-        trips: [],
-        rentals: [],
-        vendors: [],
-        destinations: [],
-        popular: [],
-      });
+      res.status(503).json({ success: false, error: 'Search suggestion service unavailable' });
     }
   });
 

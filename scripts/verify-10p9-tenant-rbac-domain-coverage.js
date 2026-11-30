@@ -66,9 +66,9 @@ for (const token of [
 }
 
 for (const token of [
-  'tripRepository.list({ tenantId: context.tenantId })',
-  'tripRepository.findById(id, { tenantId: context.tenantId })',
-  'vendorRepository.findById(trip.vendor_id, { tenantId: context.tenantId })',
+  'tripRepository.list(context)',
+  'tripRepository.findById(id, context)',
+  'vendorRepository.findById(trip.vendor_id, context)',
 ]) {
   if (marketplaceService.includes(token)) pass('marketplace_service:' + token, 'Service propagates tenant scope to repository.');
   else fail('marketplace_service:' + token, 'Service is missing repository tenant propagation: ' + token);
