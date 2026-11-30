@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   ClockCounterClockwise,
@@ -10,12 +9,10 @@ import {
   Storefront,
   UserCheck,
 } from "@phosphor-icons/react";
-import { toast } from "sonner";
 
 export default function ChatHistory({
   historyLogs,
   onSelectConversation,
-  onClearHistory,
   onBackToChat,
 }) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -57,23 +54,7 @@ export default function ChatHistory({
           <ArrowLeft size={16} weight="bold" />
           <span>Kembali ke Chat</span>
         </button>
-        {Object.keys(historyLogs || {}).length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              if (window.confirm("Apakah Anda yakin ingin menghapus seluruh riwayat chat lokal?")) {
-                onClearHistory();
-                toast.success("Riwayat chat di localStorage berhasil dibersihkan");
-              }
-            }}
-            className="h-7 px-2 text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive flex items-center gap-1"
-          >
-            <Trash size={14} weight="bold" />
-            <span>Hapus Log</span>
-          </Button>
-        )}
+
       </div>
 
       {/* Search Input */}
@@ -98,12 +79,12 @@ export default function ChatHistory({
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-muted-foreground space-y-2">
             <ClockCounterClockwise size={36} className="text-muted-foreground/60" />
             <p className="font-bold text-xs text-foreground">
-              {searchTerm ? "Riwayat tidak ditemukan" : "Belum ada riwayat tersimpan"}
+              {searchTerm ? "Riwayat tidak ditemukan" : "Belum ada percakapan dari server"}
             </p>
             <p className="text-[11px] leading-relaxed max-w-[220px]">
               {searchTerm
                 ? "Coba gunakan kata kunci pencarian yang lain."
-                : "Pesan yang Anda kirim atau terima akan tersimpan secara lokal di peramban ini."}
+                : "Percakapan yang tersedia dari server akan muncul di sini."}
             </p>
           </div>
         ) : (
@@ -158,10 +139,10 @@ export default function ChatHistory({
         )}
       </div>
 
-      {/* LocalStorage Indicator Footer */}
+      {/* Server persistence indicator */}
       <div className="p-2 bg-muted/40 border-t border-border text-[10px] text-muted-foreground flex items-center justify-center gap-1.5 shrink-0">
         <UserCheck size={12} className="text-emerald-500" />
-        <span>Tersimpan di Penyimpanan Lokal Peramban (localStorage)</span>
+        <span>Riwayat dimuat dari server</span>
       </div>
     </div>
   );

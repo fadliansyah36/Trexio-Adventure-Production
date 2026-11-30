@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useAuth } from "@/context/AuthContext";
 import { api, formatApiError } from "@/lib/api";
 import { buildProductUrl } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -24,34 +23,12 @@ import {
 } from "@phosphor-icons/react";
 
 export default function AIAssistantWidget({ onSwitchToVendorChat }) {
-  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId, setSessionId] = useState(() => {
-    try {
-      return localStorage.getItem("trexio_ai_session_id") || `sess_ai_${Date.now()}`;
-    } catch (e) {
-      return `sess_ai_${Date.now()}`;
-    }
-  });
-  const [messages, setMessages] = useState(() => {
-    try {
-      const saved = localStorage.getItem("trexio_ai_messages");
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      if (messages.length > 0) {
-        localStorage.setItem("trexio_ai_messages", JSON.stringify(messages));
-        localStorage.setItem("trexio_ai_session_id", sessionId);
-      }
-    } catch (e) {}
-  }, [messages, sessionId]);
+  // Session content is managed by the backend; the browser keeps only transient UI state.
+  const [sessionId, setSessionId] = useState(() => `sess_ai_${Date.now()}`);
+  const [messages, setMessages] = useState([]);
   const [suggestedPrompts, setSuggestedPrompts] = useState([
     "Cari open trip Gunung Prau di bawah 700rb",
     "Cek prakiraan cuaca & status jalur Gunung Prau",
@@ -121,17 +98,8 @@ export default function AIAssistantWidget({ onSwitchToVendorChat }) {
         toast.error(data.error || "Gagal mendapatkan respon AI.");
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
       toast.error(formatApiError(err.response?.data?.error) || "Layanan AI Assistant sedang mengalami masalah.");
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai_err_${Date.now()}`,
-          sender: "assistant",
-          content: "Maaf, sistem AI mengalami kendala koneksi. Anda dapat mencari trip atau sewa alat langsung melalui menu Katalog Marketplace.",
-          products: [],
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        },
-      ]);
     } finally {
       setLoading(false);
     }
@@ -140,17 +108,12 @@ export default function AIAssistantWidget({ onSwitchToVendorChat }) {
   async function handleResetChat() {
     try {
       await api.delete(`/ai/assistant/chat/${sessionId}`);
-    } catch (e) {
-      // ignore error
+      setSessionId(`sess_ai_${Date.now()}`);
+      setMessages([]);
+      toast.success("Sesi obrolan AI berhasil direset.");
+    } catch (error) {
+      toast.error(formatApiError(error.response?.data?.error) || "Sesi AI tidak dapat direset di server.");
     }
-    const newSess = `sess_ai_${Date.now()}`;
-    setSessionId(newSess);
-    setMessages([]);
-    try {
-      localStorage.removeItem("trexio_ai_messages");
-      localStorage.setItem("trexio_ai_session_id", newSess);
-    } catch (e) {}
-    toast.success("Sesi obrolan AI berhasil direset.");
   }
 
   return (

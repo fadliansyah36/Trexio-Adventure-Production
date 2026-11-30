@@ -8,7 +8,6 @@ import { CheckCircle, FloppyDisk, WarningCircle, CloudCheck, ArrowsClockwise, Pe
 export function useAutoSave({
   data,
   onSave,
-  storageKey,
   debounceMs = 600,
   enabled = true,
 }) {
@@ -16,24 +15,6 @@ export function useAutoSave({
   const [lastSavedAt, setLastSavedAt] = useState(null);
   const isFirstRender = useRef(true);
   const timerRef = useRef(null);
-
-  // Restore saved timestamp on mount if stored in localStorage
-  useEffect(() => {
-    if (storageKey) {
-      try {
-        const raw = localStorage.getItem(`${storageKey}_meta`);
-        if (raw) {
-          const meta = JSON.parse(raw);
-          if (meta.lastSavedAt) {
-            setLastSavedAt(new Date(meta.lastSavedAt));
-            setStatus("saved");
-          }
-        }
-      } catch {
-        // ignore storage errors
-      }
-    }
-  }, [storageKey]);
 
   useEffect(() => {
     // Skip auto-save on initial mount
@@ -46,15 +27,6 @@ export function useAutoSave({
 
     setStatus("typing");
 
-    // Backup to localStorage immediately
-    if (storageKey && data) {
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(data));
-      } catch {
-        // ignore
-      }
-    }
-
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
@@ -62,23 +34,14 @@ export function useAutoSave({
     timerRef.current = setTimeout(async () => {
       setStatus("saving");
       try {
-        if (onSave) {
-          await onSave(data);
+        if (typeof onSave !== "function") {
+          throw new Error("Auto-save endpoint is not configured.");
         }
+        await onSave(data);
         const now = new Date();
         setLastSavedAt(now);
         setStatus("saved");
 
-        if (storageKey) {
-          try {
-            localStorage.setItem(
-              `${storageKey}_meta`,
-              JSON.stringify({ lastSavedAt: now.toISOString() })
-            );
-          } catch {
-            // ignore
-          }
-        }
       } catch (err) {
         console.warn("[AutoSave] Error saving draft:", err);
         setStatus("error");
@@ -133,28 +96,28 @@ export function AutoSaveBadge({ status, lastSavedAt, testid = "auto-save-status"
       {status === "typing" && (
         <>
           <PencilSimple size={14} className="animate-pulse text-amber-500 shrink-0" />
-          <span>Sedang mengetik... Perubahan tersimpan lokal</span>
+          <span>Sedang mengetik... Perubahan belum disimpan ke server</span>
         </>
       )}
 
       {status === "saved" && (
         <>
           <CloudCheck size={15} weight="fill" className="text-emerald-500 shrink-0" />
-          <span>Draft tersimpan otomatis {lastSavedAt ? `(${formatTime(lastSavedAt)})` : ""}</span>
+          <span>Draft tersimpan di server {lastSavedAt ? `(${formatTime(lastSavedAt)})` : ""}</span>
         </>
       )}
 
       {status === "error" && (
         <>
           <WarningCircle size={15} weight="fill" className="text-rose-500 shrink-0" />
-          <span>Gagal koneksi server (Tersimpan di memori lokal)</span>
+          <span>Gagal menyimpan ke server. Perubahan belum tersimpan.</span>
         </>
       )}
 
       {status === "idle" && (
         <>
           <FloppyDisk size={14} className="text-muted-foreground shrink-0" />
-          <span>Auto-Save Aktif</span>
+          <span>Menunggu perubahan untuk disimpan ke server</span>
         </>
       )}
     </div>
