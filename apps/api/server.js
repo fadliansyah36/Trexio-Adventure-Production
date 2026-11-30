@@ -762,7 +762,6 @@ function resolveTenantScope(req) {
       req.params.tenant_slug,
     user: req.user,
     tenants,
-    defaultTenant: getDefaultTenant(),
   });
 }
 
