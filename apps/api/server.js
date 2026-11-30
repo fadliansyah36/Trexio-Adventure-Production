@@ -45,9 +45,9 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
 }
 
 // [SECURITY] Initial admin credentials are environment-only.
-const SEED_ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL || process.env.ADMIN_INITIAL_EMAIL || 'admin@trexio.id';
+const SEED_ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL || process.env.ADMIN_INITIAL_EMAIL || '';
 let SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || process.env.ADMIN_INITIAL_PASSWORD || '';
-if (!SEED_ADMIN_PASSWORD) {
+if (SEED_ADMIN_EMAIL && !SEED_ADMIN_PASSWORD) {
   if (process.env.NODE_ENV === 'production') {
     console.error('[FATAL] SEED_ADMIN_PASSWORD must be set in production. Refusing to start.');
     process.exit(1);
@@ -3534,10 +3534,10 @@ api.get('/super/ai/search/config', requireSuperAdmin, (req, res) => {
 api.post('/super/ai/search/config', requireSuperAdmin, (req, res) => {
   try {
     const oldConfig = aiSmartSearchService.getConfig();
-    const updated = aiSmartSearchService.updateConfig(req.body, req.user?.email || 'superadmin@trexio.id');
+    const updated = aiSmartSearchService.updateConfig(req.body, req.user?.email || String(req.user?.id || 'system'));
 
     recordAuditLog(
-      req.user?.email || 'superadmin@trexio.id',
+      req.user?.email || String(req.user?.id || 'system'),
       'UPDATED_AI_SEARCH_CONFIG',
       'AI Smart Search Weights & Configuration',
       JSON.stringify(oldConfig),
@@ -3663,7 +3663,7 @@ api.post('/super/seo/articles', requireSuperAdmin, (req, res) => {
   try {
     const newArt = aiSeoService.createArticle(req.body, req.user);
     recordAuditLog(
-      req.user?.email || 'superadmin@trexio.id',
+      req.user?.email || String(req.user?.id || 'system'),
       'CREATED_SEO_ARTICLE',
       `Article #${newArt.id} (${newArt.title})`,
       '-',
@@ -3683,7 +3683,7 @@ api.put('/super/seo/articles/:id', requireSuperAdmin, (req, res) => {
     if (!updated) return res.status(404).json({ ok: false, detail: 'Artikel tidak ditemukan' });
 
     recordAuditLog(
-      req.user?.email || 'superadmin@trexio.id',
+      req.user?.email || String(req.user?.id || 'system'),
       'UPDATED_SEO_ARTICLE',
       `Article #${updated.id} (${updated.title})`,
       '-',
@@ -3704,7 +3704,7 @@ api.delete('/super/seo/articles/:id', requireSuperAdmin, (req, res) => {
     if (!deleted) return res.status(404).json({ ok: false, detail: 'Artikel tidak ditemukan' });
 
     recordAuditLog(
-      req.user?.email || 'superadmin@trexio.id',
+      req.user?.email || String(req.user?.id || 'system'),
       'DELETED_SEO_ARTICLE',
       `Article #${req.params.id}`,
       '-',
@@ -6775,16 +6775,17 @@ api.get('/vendor/customers', requireAuth, (req, res) => {
   // Group by contact email
   const customerMap = {};
   myBookings.forEach(b => {
-    const key = b.contact_email || 'guest@example.com';
+    const key = b.contact_email || b.user_email || b.user_id || b.id;
+    if (!key) return;
     if (!customerMap[key]) {
       customerMap[key] = {
-        name: b.contact_name || 'Traveler',
-        email: key,
-        phone: b.contact_phone || '081234567890',
+        name: b.contact_name || b.user_name || null,
+        email: b.contact_email || b.user_email || null,
+        phone: b.contact_phone || b.user_phone || null,
         total_bookings: 0,
         completed_bookings: 0,
         total_spend: 0,
-        last_booking_date: b.created_at || nowISO(),
+        last_booking_date: b.created_at || null,
       };
     }
     customerMap[key].total_bookings += 1;
@@ -7173,8 +7174,8 @@ api.post(['/subscriptions/subscribe', '/tenant/subscription/subscribe'], require
         credit_card: { secure: true },
         customer_details: {
           first_name: req.user.name || 'Tenant Admin',
-          email: req.user.email || 'admin@trexio.id',
-          phone: req.user.phone || '08123456789'
+          email: req.user.email || null,
+          phone: req.user.phone || null
         },
         item_details: [{ id: plan.id, price: plan.price, quantity: 1, name: `Subscription: ${plan.name}` }]
       };
@@ -9992,41 +9993,7 @@ api.post(['/payment', '/payments'], requireAuth, (req, res) => {
 
 // Simulation endpoint for test environments
 api.post('/payments/midtrans/simulate-paid/:booking_id', requireAuth, (req, res) => {
-  // [C-3 / CLEANUP] Payment simulation permanently removed (no env bypass).
   return res.status(410).json({ detail: 'Simulasi pembayaran telah dinonaktifkan permanen. Gunakan alur pembayaran Midtrans resmi.' });
-  // eslint-disable-next-line no-unreachable
-  const { payment_channel } = req.body;
-  const booking = bookings.find((b) => b.id === req.params.booking_id || b.booking_code === req.params.booking_id);
-  if (!booking) return res.status(404).json({ detail: 'Booking tidak ditemukan' });
-
-  // Ownership validation: User must own the booking or be admin
-  const roles = req.user.roles || [req.user.role];
-  const isOwner = booking.user_id === req.user.id || (req.user.email && booking.user_email === req.user.email);
-  if (!roles.includes('admin') && !roles.includes('super_admin') && !isOwner) {
-    return res.status(403).json({ detail: 'Anda tidak memiliki akses ke transaksi ini' });
-  }
-
-  booking.payment_method = payment_channel || booking.payment_method || 'Virtual Account BCA';
-  booking.payment_channel = payment_channel || booking.payment_channel || 'Virtual Account BCA';
-
-  applyVerifiedPaymentStatus(booking, 'verified', 'confirmed', 'SIMULATION_TEST', {
-    payment_type: booking.payment_method,
-    user_id: req.user.id
-  });
-
-  createNotification(
-    booking.user_id,
-    'Pembayaran Trexio Berhasil! 🎉',
-    `Pembayaran via ${booking.payment_channel} untuk trip ${booking.trip_title} (${booking.booking_code}) sebesar Rp${(booking.total_amount || 0).toLocaleString('id-ID')} telah sukses terkonfirmasi. Pembayaran melalui Trexio Dijamin Aman.`,
-    'payment',
-    `/my-bookings`
-  );
-
-  res.json({
-    ok: true,
-    message: 'Pembayaran melalui Trexio Dijamin Aman - Berhasil Terkonfirmasi!',
-    booking,
-  });
 });
 
 // Audit Timeline for Super Admin Payment Monitoring
@@ -10247,11 +10214,14 @@ api.post('/payments/midtrans/notification', async (req, res) => {
 });
 
 api.get('/push/config', (req, res) => {
+  const publicKey = process.env.VAPID_PUBLIC_KEY || null;
+  const privateKey = process.env.VAPID_PRIVATE_KEY || null;
+  const configured = Boolean(publicKey && privateKey);
   res.json({
-    enabled: true,
-    public_key: 'BEl62iUYgUivxIkv69yViEuiBIa-59yN1j_V1x7M_1a1_X-example-vapid-key',
+    enabled: configured,
+    public_key: configured ? publicKey : null,
     app_name: 'Trexio Adventure Hub',
-    vapid_configured: true,
+    vapid_configured: configured,
   });
 });
 
