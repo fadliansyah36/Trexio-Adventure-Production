@@ -2,8 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { CheckCircle, FloppyDisk, WarningCircle, CloudCheck, ArrowsClockwise, PencilSimple } from "@phosphor-icons/react";
 
 /**
- * Custom hook that debounces form changes, writes to localStorage as an instant fallback,
- * and calls onSave to sync with the backend while the user is typing.
+ * Custom hook that debounces form changes and persists them through the backend onSave callback.
+ * It never stores business form data in browser storage.
  */
 export function useAutoSave({
   data,

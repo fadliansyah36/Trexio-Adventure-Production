@@ -146,7 +146,7 @@ export default function ChatWidget({ onSwitchToAI }) {
       setMessages((prev) => {
         const updatedMsgs = [...prev, newMsg];
 
-        // Save to localStorage
+        // Update the in-memory view from the successful server response.
         setHistoryLogs((prevLogs) => {
           const convData = prevLogs[activeConv.id] || {
             conv_id: activeConv.id,
@@ -241,7 +241,7 @@ export default function ChatWidget({ onSwitchToAI }) {
               {user && (
                 <button
                   type="button"
-                  title="Riwayat Percakapan (localStorage)"
+                  title="Riwayat Percakapan dari Server"
                   aria-label="Riwayat Percakapan"
                   onClick={() => setViewMode(viewMode === "chat" ? "history" : "chat")}
                   className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-semibold ${
