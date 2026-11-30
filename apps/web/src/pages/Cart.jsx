@@ -179,46 +179,27 @@ export default function Cart() {
       return;
     }
 
-    // Find first trip item or main booking item
-    const tripItem = selectedItems.find((i) => i.item_type === "trip" || i.item_type === "open_trip" || i.item_type === "open-trip" || i.item_type === "private-trip");
+    // Trips must pass through the existing booking flow to select a real
+    // departure date and organizer-provided meeting point.
+    const tripItem = selectedItems.find((item) =>
+      ["trip", "open_trip", "open-trip", "private-trip"].includes(String(item.item_type || "").toLowerCase())
+    );
 
     if (tripItem) {
-      // Store in session storage for checkout workflow
-      const pendingBooking = {
-        trip_id: tripItem.item_id || tripItem.id,
-        category: tripItem.item_type || tripItem.options?.category || tripItem.category || "open-trip",
-        meeting_point: tripItem.options?.meeting_point || "Pos / Basecamp Resmi",
-        departure_date: tripItem.departure_date || new Date().toISOString().split("T")[0],
-        price: Number(tripItem.price) || 0,
-        price_unit: tripItem.options?.price_unit || tripItem.price_unit || "orang",
-        quantity: tripItem.quantity || 1,
-        participants: Array.from({ length: tripItem.quantity || 1 }, (_, i) => ({
-          name: user?.name || `Peserta ${i + 1}`,
-          phone: user?.phone || "",
-          id_card: "",
-        })),
-        cart_item_id: tripItem.id,
-      };
-
-      const pendingTrip = {
-        id: tripItem.item_id || tripItem.id,
-        title: tripItem.title,
-        price: tripItem.price,
-        cover_image: tripItem.cover_image,
-        destination: tripItem.options?.destination || tripItem.options?.location || "Gunung & Alam",
-        category: tripItem.item_type || tripItem.options?.category || tripItem.category || "open-trip",
-      };
-
-      sessionStorage.setItem("trexio_pending_booking", JSON.stringify(pendingBooking));
-      sessionStorage.setItem("trexio_pending_trip", JSON.stringify(pendingTrip));
-      navigate("/checkout");
-    } else {
-      // For any non-trip items (rental gear, guide, porter, basecamp, camping, homestay, shuttle, transport, wisata, event)
-      sessionStorage.removeItem("trexio_pending_booking");
-      sessionStorage.removeItem("trexio_pending_trip");
-      sessionStorage.setItem("trexio_checkout_cart", JSON.stringify(selectedItems));
-      navigate("/checkout");
+      const tripId = tripItem.item_id || tripItem.product_id;
+      if (!tripId) {
+        toast.error("Trip pada keranjang tidak memiliki referensi produk yang valid.");
+        return;
+      }
+      navigate(`/booking/${encodeURIComponent(tripId)}`, {
+        state: { cartItemId: tripItem.id, quantity: tripItem.quantity || 1 },
+      });
+      return;
     }
+
+    navigate("/checkout", {
+      state: { checkoutItemIds: selectedItems.map((item) => item.id).filter(Boolean) },
+    });
   };
 
   if (!user) {
