@@ -11,7 +11,8 @@ const SELECT_COLUMNS = `
   documents,
   data,
   created_at,
-  updated_at
+  updated_at,
+  tenant_id
 `;
 
 function hydrate(row) {
@@ -27,14 +28,20 @@ function hydrate(row) {
     total_trips: row.total_trips || 0,
     documents: row.documents || data.documents || {},
     created_at: row.created_at || data.created_at,
-    updated_at: row.updated_at || data.updated_at,\n    tenant_id: row.tenant_id || data.tenant_id || null,
+    updated_at: row.updated_at || data.updated_at,
+    tenant_id: row.tenant_id || data.tenant_id || null,
   };
 }
 
-async function list() {
+async function list({ tenantId } = {}) {
   const p = getPool();
-  if (!p) return [];
-  const result = await p.query(`SELECT ${SELECT_COLUMNS} FROM vendors ORDER BY created_at ASC, id ASC`);
+  if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
+  const result = await p.query(
+    `SELECT ${SELECT_COLUMNS} FROM vendors
+     WHERE ($1::text IS NULL OR tenant_id = $1)
+     ORDER BY created_at ASC, id ASC`,
+    [tenantId ? String(tenantId) : null]
+  );
   return result.rows.map(hydrate);
 }
 
@@ -43,8 +50,8 @@ async function findById(id, { tenantId } = {}) {
   const p = getPool();
   if (!p) return null;
   const result = await p.query(
-    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE id = $1 LIMIT 1`,
-    [String(id)]
+    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE id = $1 AND ($2::text IS NULL OR tenant_id = $2) LIMIT 1`,
+    [String(id), tenantId ? String(tenantId) : null]
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;
 }
@@ -54,14 +61,15 @@ async function findByUserId(userId, { tenantId } = {}) {
   const p = getPool();
   if (!p) return null;
   const result = await p.query(
-    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE user_id = $1 LIMIT 1`,
-    [String(userId)]
+    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE user_id = $1 AND ($2::text IS NULL OR tenant_id = $2) LIMIT 1`,
+    [String(userId), tenantId ? String(tenantId) : null]
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;
 }
 
 async function save(vendor) {
   if (!vendor || !vendor.id) throw new Error('Vendor id is required');
+  if (!vendor.tenant_id) throw new Error('Vendor tenant_id is required; default tenant assignment is prohibited');
   const p = getPool();
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
 
@@ -80,7 +88,8 @@ async function save(vendor) {
        total_trips = EXCLUDED.total_trips,
        documents = EXCLUDED.documents,
        data = EXCLUDED.data,
-       updated_at = NOW()\n     WHERE vendors.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
+       updated_at = NOW()
+     WHERE vendors.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
      RETURNING ${SELECT_COLUMNS}`,
     [
       String(vendor.id),
@@ -92,8 +101,10 @@ async function save(vendor) {
       Number.isFinite(Number(vendor.total_trips)) ? Number(vendor.total_trips) : 0,
       JSON.stringify(vendor.documents || {}),
       JSON.stringify(data),
+      String(vendor.tenant_id),
     ]
   );
+  if (!result.rows[0]) throw new Error('Vendor write rejected: tenant mismatch or conflicting ownership');
   return hydrate(result.rows[0]);
 }
 
@@ -101,7 +112,9 @@ async function remove(id, { tenantId } = {}) {
   if (!id) return false;
   const p = getPool();
   if (!p) return false;
-  const result = tenantId\n    ? await p.query('DELETE FROM vendors WHERE id = $1 AND tenant_id = $2', [String(id), String(tenantId)])\n    : await p.query('DELETE FROM vendors WHERE id = $1', [String(id)]);
+  const result = tenantId
+    ? await p.query('DELETE FROM vendors WHERE id = $1 AND tenant_id = $2', [String(id), String(tenantId)])
+    : await p.query('DELETE FROM vendors WHERE id = $1', [String(id)]);
   return result.rowCount > 0;
 }
 

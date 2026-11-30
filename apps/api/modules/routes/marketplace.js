@@ -48,10 +48,10 @@ api.get('/categories/:slug', (req, res) => {
         slug === 'shuttle' || slug === 'transportasi' ? 'trip' :
         slug === 'wisata-alam' || slug === 'event' ? 'tiket' : 'orang'
       ),
-      rating: enriched.rating || 5.0,
-      reviews_count: enriched.reviews_count || 12,
+      rating: enriched.rating ?? null,
+      reviews_count: enriched.reviews_count ?? 0,
       badge: enriched.badge || (enriched.vendor_verified ? 'Partner Verifikasi' : 'Mitra Trexio'),
-      image: enriched.cover_image || enriched.images?.[0] || 'https://images.unsplash.com/photo-1551632811-561732d1e306',
+      image: enriched.cover_image || enriched.images?.[0] || null,
       description: enriched.description,
       specs: specsList,
       trip_id: enriched.id,
@@ -77,9 +77,23 @@ api.get('/destinations', (req, res) => {
   res.json(destinations);
 });
 
-  function getMarketplaceTenantContext(req) {\n    if (!req.user) return {};\n    const roles = typeof getUserRoles === 'function' ? getUserRoles(req.user) : [req.user.role];\n    const isGlobal = roles.includes('super_admin') || roles.includes('admin');\n    if (isGlobal) return {};\n    if (!req.user.tenant_id) {\n      const error = new Error('Authenticated tenant-scoped user has no tenant_id');\n      error.code = 'TENANT_CONTEXT_REQUIRED';\n      throw error;\n    }\n    return { tenantId: String(req.user.tenant_id) };\n  }\n\n  api.get('/trips', async (req, res) => {
+  function getMarketplaceTenantContext(req) {
+    if (!req.user) return {};
+    const roles = typeof getUserRoles === 'function' ? getUserRoles(req.user) : [req.user.role];
+    const isGlobal = roles.includes('super_admin') || roles.includes('admin');
+    if (isGlobal) return {};
+    if (!req.user.tenant_id) {
+      const error = new Error('Authenticated tenant-scoped user has no tenant_id');
+      error.code = 'TENANT_CONTEXT_REQUIRED';
+      throw error;
+    }
+    return { tenantId: String(req.user.tenant_id) };
+  }
+
+  api.get('/trips', async (req, res) => {
     try {
       const { q, category, region, difficulty, min_price, max_price, sort, limit, page, smart } = req.query;
+      const tenantContext = getMarketplaceTenantContext(req);
 
       if (q || smart === 'true') {
         const dbStores = { trips, rentals, vendors, reviews, bookings, wishlists };
@@ -109,9 +123,9 @@ api.get('/destinations', (req, res) => {
         sort,
         limit,
         page,
-      });
+      }, tenantContext);
 
-      const tenantContext = getMarketplaceTenantContext(req);\n      const items = await Promise.all(result.items.map((trip) => marketplaceService.enrichTripWithVendor(trip, tenantContext)));
+      const items = await Promise.all(result.items.map((trip) => marketplaceService.enrichTripWithVendor(trip, tenantContext)));
       res.json({ ...result, items });
     } catch (err) {
       console.error('[API /trips Error]', err.message);
@@ -121,7 +135,8 @@ api.get('/destinations', (req, res) => {
 
   api.get('/trips/featured', async (req, res) => {
     try {
-      const tenantContext = getMarketplaceTenantContext(req);\n      const featured = await marketplaceService.listFeatured(6, tenantContext);
+      const tenantContext = getMarketplaceTenantContext(req);
+      const featured = await marketplaceService.listFeatured(6, tenantContext);
       const items = await Promise.all(featured.map((trip) => marketplaceService.enrichTripWithVendor(trip, tenantContext)));
       res.json(items);
     } catch (err) {
@@ -146,7 +161,7 @@ api.get('/destinations', (req, res) => {
         rentals: [],
         vendors: [],
         destinations: [],
-        popular: ['Gunung Rinjani', 'Mt. Prau Dieng', 'Sailing Komodo', 'Sewa Tenda Dome'],
+        popular: [],
       });
     }
   });
@@ -227,7 +242,8 @@ api.get('/destinations', (req, res) => {
 
   api.get('/trips/:trip_id', async (req, res) => {
     try {
-      const tenantContext = getMarketplaceTenantContext(req);\n      const trip = await marketplaceService.findTrip(req.params.trip_id, tenantContext);
+      const tenantContext = getMarketplaceTenantContext(req);
+      const trip = await marketplaceService.findTrip(req.params.trip_id, tenantContext);
       if (!trip) return res.status(404).json({ detail: 'Trip atau Produk tidak ditemukan' });
       res.json(await marketplaceService.enrichTripWithVendor(trip, tenantContext));
     } catch (err) {

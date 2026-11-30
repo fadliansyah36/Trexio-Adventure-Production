@@ -220,7 +220,7 @@ const systemHealth = {
   },
   auth: {
     provider: 'Supabase Auth',
-    configured: true,
+    configured: supabaseAuth.supabaseAuthEnabled,
   },
   api: {
     status: 'online',
@@ -11062,6 +11062,7 @@ app.use(['/api', '/api/v1'], (err, req, res, next) => {
 
 // 10P.8 — Required production providers must be configured before the HTTP runtime starts.
 try {
+  supabaseAuth.assertProductionAuthConfigured();
   providerConfig.assertProductionConfiguration();
 } catch (err) {
   console.error(`[FATAL][10P.8] ${err.code || 'PROVIDER_CONFIGURATION_REQUIRED'}: ${err.message}`);

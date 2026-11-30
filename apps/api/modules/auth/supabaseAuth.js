@@ -13,11 +13,18 @@ const SUPABASE_URL = (
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.REACT_APP_SUPABASE_ANON_KEY || '';
 
-const providerConfig = require('../../config/providerConfig');
 const supabaseAuthEnabled = Boolean(SUPABASE_URL && SERVICE_KEY && ANON_KEY);
 
+function assertProductionAuthConfigured() {
+  if (process.env.NODE_ENV === 'production' && !supabaseAuthEnabled) {
+    const error = new Error('Supabase Auth is required in production; configure SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_ANON_KEY.');
+    error.code = 'SUPABASE_AUTH_NOT_CONFIGURED';
+    throw error;
+  }
+}
+
 if (!supabaseAuthEnabled) {
-  console.warn('[SupabaseAuth] Not configured (SUPABASE_URL / SERVICE_ROLE / ANON). Falling back to local password verification.');
+  console.warn('[SupabaseAuth] Not configured. Authentication-dependent production startup must fail closed.');
 }
 
 async function adminHeaders() {
@@ -103,7 +110,8 @@ async function ensureUser(email, password, userMetadata = {}) {
 }
 
 module.exports = {
-  supabaseAuthEnabled,\n  assertProductionAuthConfigured,
+  supabaseAuthEnabled,
+  assertProductionAuthConfigured,
   adminCreateUser,
   verifyPassword,
   findUserByEmail,

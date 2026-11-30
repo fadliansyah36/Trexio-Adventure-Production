@@ -38,7 +38,8 @@ function hydrate(row) {
     cover_image: row.cover_image || data.cover_image || '',
     description: row.description || data.description || '',
     created_at: row.created_at || data.created_at,
-    updated_at: row.updated_at || data.updated_at,\n    tenant_id: row.tenant_id || data.tenant_id || null,
+    updated_at: row.updated_at || data.updated_at,
+    tenant_id: row.tenant_id || data.tenant_id || null,
   };
 }
 
@@ -89,7 +90,8 @@ async function save(trip) {
        cover_image = EXCLUDED.cover_image,
        description = EXCLUDED.description,
        data = EXCLUDED.data,
-       updated_at = NOW()\n     WHERE trips.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
+       updated_at = NOW()
+     WHERE trips.tenant_id IS NOT DISTINCT FROM EXCLUDED.tenant_id
      RETURNING ${SELECT_COLUMNS}`,
     [
       String(trip.id),
@@ -111,6 +113,7 @@ async function save(trip) {
       JSON.stringify(data),
     ]
   );
+  if (!result.rows[0]) throw new Error('Trip write rejected: tenant mismatch or conflicting ownership');
   return hydrate(result.rows[0]);
 }
 
@@ -118,7 +121,9 @@ async function remove(id, { tenantId } = {}) {
   if (!id) return false;
   const p = getPool();
   if (!p) return false;
-  const result = tenantId\n    ? await p.query('DELETE FROM trips WHERE external_id = $1 AND tenant_id = $2', [String(id), String(tenantId)])\n    : await p.query('DELETE FROM trips WHERE external_id = $1', [String(id)]);
+  const result = tenantId
+    ? await p.query('DELETE FROM trips WHERE external_id = $1 AND tenant_id = $2', [String(id), String(tenantId)])
+    : await p.query('DELETE FROM trips WHERE external_id = $1', [String(id)]);
   return result.rowCount > 0;
 }
 
