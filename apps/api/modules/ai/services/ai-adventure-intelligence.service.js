@@ -110,8 +110,15 @@ class AIAdventureIntelligenceService {
     }
 
     if (!destEntry) {
-      // Default to Gunung Prau if unknown
-      destEntry = { id: 'dest_prau', ...DESTINATION_COORDINATES['dest_prau'] };
+      return {
+        is_available: false,
+        status: 'UNAVAILABLE',
+        destination_id: null,
+        destination_name: destinationIdOrName || null,
+        error: 'Koordinat destinasi belum tersedia pada referensi yang tervalidasi.',
+        source: 'Destination coordinate registry',
+        retrieved_at: new Date().toISOString(),
+      };
     }
 
     const cacheKey = destEntry.id;
@@ -153,8 +160,12 @@ class AIAdventureIntelligenceService {
       });
 
       const current = liveData.current || {};
-      const weatherCode = current.weather_code || 0;
-      const weatherDesc = this.mapWeatherCodeToIndonesian(weatherCode);
+      const weatherCode = Number.isFinite(current.weather_code) ? current.weather_code : null;
+      const weatherDesc = weatherCode === null
+        ? { condition: 'Data cuaca belum tersedia', icon: null }
+        : this.mapWeatherCodeToIndonesian(weatherCode);
+      const precipitationValue = current.precipitation ?? current.rain;
+      const hasSafetyInputs = Number.isFinite(current.wind_speed_10m) && Number.isFinite(precipitationValue);
 
       const weatherResult = {
         is_available: true,
@@ -165,20 +176,22 @@ class AIAdventureIntelligenceService {
         province: destEntry.province,
         coordinates: { lat: destEntry.lat, lng: destEntry.lng },
         current: {
-          temperature_celsius: Math.round(current.temperature_2m ?? 18),
-          humidity_percent: Math.round(current.relative_humidity_2m ?? 80),
-          wind_speed_kmh: Math.round(current.wind_speed_10m ?? 12),
-          precipitation_mm: Number(current.precipitation ?? current.rain ?? 0),
+          temperature_celsius: Number.isFinite(current.temperature_2m) ? Math.round(current.temperature_2m) : null,
+          humidity_percent: Number.isFinite(current.relative_humidity_2m) ? Math.round(current.relative_humidity_2m) : null,
+          wind_speed_kmh: Number.isFinite(current.wind_speed_10m) ? Math.round(current.wind_speed_10m) : null,
+          precipitation_mm: Number.isFinite(precipitationValue) ? Number(precipitationValue) : null,
           condition: weatherDesc.condition,
           icon: weatherDesc.icon,
-          is_safe_for_hiking: (current.wind_speed_10m || 0) < 35 && (current.precipitation || 0) < 20,
+          is_safe_for_hiking: hasSafetyInputs
+            ? current.wind_speed_10m < 35 && precipitationValue < 20
+            : null,
         },
         forecast: (liveData.hourly?.time || []).slice(0, 24).filter((_, i) => i % 6 === 0).map((t, idx) => ({
           time: t,
-          temperature_celsius: Math.round(liveData.hourly.temperature_2m[idx * 6] || 16),
-          pop_percent: Math.round(liveData.hourly.precipitation_probability[idx * 6] || 20),
-          rain_mm: Number(liveData.hourly.rain[idx * 6] || 0),
-          wind_kmh: Math.round(liveData.hourly.wind_speed_10m[idx * 6] || 10),
+          temperature_celsius: Number.isFinite(liveData.hourly.temperature_2m[idx * 6]) ? Math.round(liveData.hourly.temperature_2m[idx * 6]) : null,
+          pop_percent: Number.isFinite(liveData.hourly.precipitation_probability[idx * 6]) ? Math.round(liveData.hourly.precipitation_probability[idx * 6]) : null,
+          rain_mm: Number.isFinite(liveData.hourly.rain[idx * 6]) ? Number(liveData.hourly.rain[idx * 6]) : null,
+          wind_kmh: Number.isFinite(liveData.hourly.wind_speed_10m[idx * 6]) ? Math.round(liveData.hourly.wind_speed_10m[idx * 6]) : null,
         })),
         source: 'Open-Meteo High-Resolution Weather Model (Asia/Jakarta)',
         retrieved_at: new Date().toISOString(),

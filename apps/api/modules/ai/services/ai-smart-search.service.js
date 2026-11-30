@@ -365,7 +365,17 @@ Ekstrak Parameter JSON:
     const trips = dbStores.trips || [];
     const rentals = dbStores.rentals || [];
     const vendors = dbStores.vendors || [];
-    const destinations = dbStores.destinations || [];
+    const destinations = Array.isArray(dbStores.destinations) && dbStores.destinations.length
+      ? dbStores.destinations
+      : Array.from(trips.reduce((index, trip) => {
+          const name = String(trip.destination || trip.region || '').trim();
+          if (!name) return index;
+          const key = name.toLowerCase();
+          const current = index.get(key) || { name, location: trip.region || trip.destination || null, count: 0 };
+          current.count += 1;
+          index.set(key, current);
+          return index;
+        }, new Map()).values());
     const reviews = dbStores.reviews || [];
     const bookings = dbStores.bookings || [];
 
@@ -648,7 +658,7 @@ Ekstrak Parameter JSON:
         id: r.id,
         type: 'rental',
         title: r.name,
-        destination: r.pickup_locations ? r.pickup_locations.join(', ') : 'Basecamp',
+        destination: Array.isArray(r.pickup_locations) ? r.pickup_locations.join(', ') : null,
         price: Number(r.price_per_day),
         formatted_price: `Rp ${Number(r.price_per_day).toLocaleString('id-ID')} / hari`,
         cover_image: r.cover_image,
@@ -668,9 +678,9 @@ Ekstrak Parameter JSON:
         type: 'vendor',
         title: v.brand_name || v.name,
         handle: v.handle || v.id,
-        destination: v.city || 'Verified Vendor',
+        destination: v.city || null,
         avatar: v.avatar,
-        badge: 'Vendor Verified',
+        badge: v.status === 'active' || v.is_verified || v.status === 'verified' ? 'Vendor Verified' : null,
       }));
 
     // Destinations come only from the database-backed destination collection.
