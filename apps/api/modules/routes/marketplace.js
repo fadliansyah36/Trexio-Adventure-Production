@@ -22,6 +22,7 @@ function registerMarketplaceRoutes({
   aiSmartSearchService,
   authLimiter,
   marketplaceService,
+  getUserRoles,
 }) {
   function getMarketplaceTenantContext(req) {
     if (!req.user) return { publicOnly: true };
