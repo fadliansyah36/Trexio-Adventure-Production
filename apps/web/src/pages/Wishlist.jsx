@@ -23,6 +23,7 @@ export default function Wishlist() {
   const { user, ready } = useAuth();
   const [activeTab, setActiveTab] = useState("trips");
   const [loading, setLoading] = useState(true);
+  const [wishlistError, setWishlistError] = useState(null);
 
   const [savedTrips, setSavedTrips] = useState([]);
   const [favoritePartners, setFavoritePartners] = useState([]);
@@ -37,35 +38,38 @@ export default function Wishlist() {
       setFavoritePartners([]);
       setRecentlyViewed([]);
       setLoading(false);
-      localStorage.removeItem("trexio-wishlist");
-      localStorage.removeItem("trexio-favorite-partners");
-      sessionStorage.removeItem("trexio-wishlist");
       return;
     }
 
     // Authenticated user: fetch wishlist items from backend API
     setLoading(true);
+    setWishlistError(null);
     apiFetch("/wishlist")
       .then((items) => {
         if (Array.isArray(items)) {
-          const formatted = items.map((w) => ({
-            id: w.item_id || w.id,
-            wishlist_id: w.id,
-            title: w.title || "Petualangan Outdoor",
-            destination: w.category || "Indonesia",
-            price: w.price || 0,
-            rating: 4.9,
-            reviews_count: 50,
-            partner: "Trexio Partner",
-            image: w.cover_image || "https://images.pexels.com/photos/1687514/pexels-photo-1687514.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-            item_type: w.item_type || "trip",
-          }));
+          const formatted = items
+            .filter((w) => w && (w.item_id || w.id))
+            .map((w) => ({
+              id: w.item_id || w.id,
+              wishlist_id: w.id,
+              title: w.title || w.name || null,
+              destination: w.destination || w.location || null,
+              price: w.price ?? null,
+              rating: w.rating ?? null,
+              reviews_count: w.review_count ?? w.reviews_count ?? null,
+              partner: w.vendor_name || w.partner_name || null,
+              image: w.cover_image || w.image || null,
+              item_type: w.item_type || null,
+            }));
           setSavedTrips(formatted);
         } else {
           setSavedTrips([]);
         }
       })
-      .catch(() => setSavedTrips([]))
+      .catch((err) => {
+        setSavedTrips([]);
+        setWishlistError(err?.detail || err?.message || "Wishlist tidak dapat dimuat dari server.");
+      })
       .finally(() => setLoading(false));
   }, [user, ready]);
 
@@ -74,9 +78,8 @@ export default function Wishlist() {
       await apiFetch(`/wishlist/${itemType}/${itemId}`, { method: "DELETE" });
       setSavedTrips((prev) => prev.filter((t) => t.id !== itemId && t.item_id !== itemId));
       toast.success("Petualangan dihapus dari Wishlist");
-    } catch {
-      setSavedTrips((prev) => prev.filter((t) => t.id !== itemId && t.item_id !== itemId));
-      toast.success("Petualangan dihapus dari Wishlist");
+    } catch (err) {
+      toast.error(err?.detail || "Gagal menghapus item dari wishlist.");
     }
   };
 
@@ -209,6 +212,11 @@ export default function Wishlist() {
                   <div className="text-center py-12 text-xs text-muted-foreground">
                     Memuat wishlist...
                   </div>
+                ) : wishlistError ? (
+                  <div className="text-center py-12 bg-card border border-rose-500/30 rounded-2xl p-8">
+                    <h3 className="font-bold text-foreground">Wishlist tidak tersedia</h3>
+                    <p className="text-xs text-muted-foreground mt-2">{wishlistError}</p>
+                  </div>
                 ) : savedTrips.length === 0 ? (
                   <div className="text-center py-16 bg-card border border-dashed border-border rounded-2xl p-8 space-y-3">
                     <Heart size={48} className="mx-auto text-neutral-300 dark:text-zinc-700" />
@@ -232,11 +240,11 @@ export default function Wishlist() {
                       >
                         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
                           <img
-                            src={item.image}
-                            alt={item.title}
-                            loading="lazy"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
+                            {item.image ? (
+                              <img src={item.image} alt={item.title || "Wishlist item"} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs">Gambar belum tersedia</div>
+                            )}
                           <button
                             onClick={() => handleRemoveTrip(item.id, item.item_type)}
                             className="absolute top-3 right-3 p-2 bg-black/60 backdrop-blur text-white hover:text-rose-400 rounded-full transition-colors"
@@ -252,21 +260,21 @@ export default function Wishlist() {
                               <MapPin size={14} /> {item.destination}
                             </span>
                             <span className="flex items-center gap-1 font-bold text-amber-500">
-                              <Star size={14} weight="fill" /> {item.rating} ({item.reviews_count})
+                              {item.rating == null ? "Rating belum tersedia" : <><Star size={14} weight="fill" /> {item.rating} ({item.reviews_count ?? "jumlah ulasan belum tersedia"})</>}
                             </span>
                           </div>
                           <h3 className="font-black text-base text-foreground line-clamp-2 group-hover:text-emerald-600 transition-colors">
                             {item.title}
                           </h3>
                           <div className="text-xs text-muted-foreground">
-                            Mitra: <strong className="text-foreground">{item.partner}</strong>
+                            Mitra: <strong className="text-foreground">{item.partner || "Informasi mitra belum tersedia"}</strong>
                           </div>
                         </div>
 
                         <div className="p-4 bg-muted/20 border-t border-border flex items-center justify-between">
                           <div>
                             <div className="text-[10px] text-muted-foreground font-bold uppercase">Mulai Dari</div>
-                            <div className="text-base font-black text-emerald-600">{formatRupiah(item.price)}</div>
+                            <div className="text-base font-black text-emerald-600">{item.price == null ? "Harga belum tersedia" : formatRupiah(item.price)}</div>
                           </div>
                           <div className="flex items-center gap-2">
                             <button
