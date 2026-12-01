@@ -9,6 +9,7 @@ on:
       - 'apps/api/modules/repositories/bookingRepository.js'
       - 'apps/api/modules/repositories/paymentRepository.js'
       - 'scripts/test-10p10-tenant-bulk-scope.js'
+      - 'scripts/verify-real-data-architecture.js'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/10p10-tenant-bulk-scope.yml'
