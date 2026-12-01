@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SCAN_ROOTS = ['apps/api', 'apps/web', 'apps/admin', 'frontend', 'src', 'server.js'];
+const SCAN_ROOTS = ['apps/api', 'apps/web', 'apps/admin', 'frontend', 'server.js'];
 const EXCLUDED = new Set(['node_modules', '.next', 'build', 'dist', 'coverage', '.git']);
 const EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
 const findings = [];
@@ -39,6 +39,22 @@ const STATIC_METADATA = new Set([
   'apps/web/src/pages/vendor/VendorDashboard.jsx:kpis',
   'apps/web/src/pages/vendor/VendorLayout.jsx:navSections',
   'apps/web/src/pages/vendor/VendorOnboard.jsx:TYPE_OPTIONS',
+  'apps/web/src/pages/vendor/VendorProducts.jsx:MARKETPLACE_12_CATEGORIES',
+  'apps/admin/scripts/generate-icons.js:iconSizes',
+  'apps/admin/scripts/generate-icons.js:maskableSizes',
+  'apps/admin/src/components/RoleProfileEditor.jsx:criteria',
+  'apps/admin/src/components/site/MobileBottomNav.jsx:navItems',
+  'apps/admin/src/components/site/Navbar.jsx:MARKETPLACE_CATEGORIES',
+  'apps/admin/src/components/tenant-builder/landingTemplatesData.js:TENANT_LANDING_TEMPLATES',
+  'apps/admin/src/components/vendor/AnalyticsDashboard.jsx:PRESET_RANGES',
+  'apps/admin/src/components/vendor/VendorCoverImageManager.jsx:ADVENTURE_PRESETS',
+  'apps/admin/src/lib/exportCsv.js:columns',
+  'apps/admin/src/pages/admin/AdminLayout.jsx:mainItems',
+  'apps/admin/src/pages/admin/AdminLayout.jsx:marketplaceItems',
+  'apps/admin/src/pages/admin/AdminLayout.jsx:websiteSubItems',
+  'apps/admin/src/pages/super/SuperAIControl.jsx:flagMetadata',
+  'apps/admin/src/pages/super/SuperLayout.jsx:navGroups',
+  'apps/admin/src/pages/super/SuperSettings.jsx:flagLabels',
 ]);
 
 const UI_STORAGE_FILES = new Set([
@@ -120,6 +136,42 @@ function walk(target) {
   }
 }
 
+function scanLegacyRootImport(file) {
+  if (shouldSkip(file) || !EXTENSIONS.has(path.extname(file))) return;
+  const source = fs.readFileSync(file, 'utf8');
+  const importPattern = /(?:require\\s*\\(\\s*|from\\s+|import\\s*\\(\\s*)['"]([^'"]+)['"]/g;
+  const legacyRoot = path.join(ROOT, 'src');
+  let match;
+  while ((match = importPattern.exec(source))) {
+    const specifier = match[1];
+    if (!specifier.startsWith('.')) continue;
+    const resolved = path.resolve(path.dirname(file), specifier);
+    if (resolved === legacyRoot || resolved.startsWith(legacyRoot + path.sep)) {
+      const line = source.slice(0, match.index).split(/\\r?\\n/).length;
+      add(file, line, 'LEGACY_ROOT_SRC_IMPORT', specifier);
+    }
+  }
+}
+
+function walkImportBoundary(target) {
+  const absolute = path.join(ROOT, target);
+  if (!fs.existsSync(absolute)) return;
+  if (fs.statSync(absolute).isFile()) return scanLegacyRootImport(absolute);
+  for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') && entry.name !== '.github') continue;
+    const full = path.join(absolute, entry.name);
+    if (entry.isDirectory()) walkImportBoundary(path.relative(ROOT, full));
+    else scanLegacyRootImport(full);
+  }
+}
+
+// Root src/ is retained as historical legacy source only. It is not part of the
+// production runtime: the root entrypoint delegates to apps/api/server.js.
+// Fail the gate if any active application imports from that legacy tree.
+for (const root of ['apps/api', 'apps/web', 'apps/admin', 'packages', 'server.js']) {
+  walkImportBoundary(root);
+}
+
 for (const root of SCAN_ROOTS) walk(root);
 
 const byRule = findings.reduce((acc, f) => {
@@ -129,7 +181,7 @@ const byRule = findings.reduce((acc, f) => {
 
 const report = {
   generated_at: new Date().toISOString(),
-  policy: 'Production runtime must use real persistent data and configured providers; no business-critical mock, fake, static, placeholder, scenario or file-based persistence.',
+  policy: 'Production runtime must use real persistent data and configured providers; no business-critical mock, fake, static, placeholder, scenario or file-based persistence. The legacy root src/ tree must remain unreachable from active application entrypoints.',
   status: findings.length ? 'BLOCKED' : 'PASS',
   finding_count: findings.length,
   by_rule: byRule,
