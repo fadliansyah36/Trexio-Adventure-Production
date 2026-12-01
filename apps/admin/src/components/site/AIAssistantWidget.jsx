@@ -28,30 +28,8 @@ export default function AIAssistantWidget({ onSwitchToVendorChat }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId, setSessionId] = useState(() => {
-    try {
-      return localStorage.getItem("trexio_ai_session_id") || `sess_ai_${Date.now()}`;
-    } catch (e) {
-      return `sess_ai_${Date.now()}`;
-    }
-  });
-  const [messages, setMessages] = useState(() => {
-    try {
-      const saved = localStorage.getItem("trexio_ai_messages");
-      return saved ? JSON.parse(saved) : [];
-    } catch (e) {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      if (messages.length > 0) {
-        localStorage.setItem("trexio_ai_messages", JSON.stringify(messages));
-        localStorage.setItem("trexio_ai_session_id", sessionId);
-      }
-    } catch (e) {}
-  }, [messages, sessionId]);
+  const [sessionId, setSessionId] = useState(() => `sess_ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+  const [messages, setMessages] = useState([]);
   const [suggestedPrompts, setSuggestedPrompts] = useState([
     "Cari open trip Gunung Prau di bawah 700rb",
     "Cek prakiraan cuaca & status jalur Gunung Prau",
@@ -143,13 +121,9 @@ export default function AIAssistantWidget({ onSwitchToVendorChat }) {
     } catch (e) {
       // ignore error
     }
-    const newSess = `sess_ai_${Date.now()}`;
+    const newSess = `sess_ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setSessionId(newSess);
     setMessages([]);
-    try {
-      localStorage.removeItem("trexio_ai_messages");
-      localStorage.setItem("trexio_ai_session_id", newSess);
-    } catch (e) {}
     toast.success("Sesi obrolan AI berhasil direset.");
   }
 
