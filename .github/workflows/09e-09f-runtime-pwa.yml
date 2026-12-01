@@ -107,8 +107,14 @@ jobs:
           echo '--- API STATUS ---'
           if [ -f /tmp/api-status.txt ]; then cat /tmp/api-status.txt; fi
           test -s /tmp/api-response.json
-          test "$(cat /tmp/api-status.txt)" = "200"
-          node -e "const r=require('/tmp/api-response.json'); if(r.name!=='TREXIO API' || r.status!=='ok') process.exit(1)"
+          if [ -z "${DATABASE_URL:-}" ] && [ -z "${SUPABASE_DB_URL:-}" ]; then
+            # CI has no production DB secret: verify the API fails closed, never with fake success.
+            test "$(cat /tmp/api-status.txt)" = "503"
+            node -e "const r=require('/tmp/api-response.json'); if(r.code!=='DATABASE_UNAVAILABLE') process.exit(1)"
+          else
+            test "$(cat /tmp/api-status.txt)" = "200"
+            node -e "const r=require('/tmp/api-response.json'); if(r.name!=='TREXIO API' || r.status!=='ok') process.exit(1)"
+          fi
           if kill -0 "$PID" 2>/dev/null; then kill "$PID"; fi
 
   web:
