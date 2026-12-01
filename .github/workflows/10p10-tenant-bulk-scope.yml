@@ -3,6 +3,7 @@ name: Trexio 10P.10 Tenant Bulk Write Guard
 on:
   push:
     branches:
+      - main
       - mission/10p-real-data-architecture-hardening
     paths:
       - 'apps/api/modules/repositories/bookingRepository.js'
