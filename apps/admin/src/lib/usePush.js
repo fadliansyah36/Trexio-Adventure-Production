@@ -2,9 +2,8 @@ import { useEffect, useState, useCallback } from "react";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 
-// Convert base64 URL to Uint8Array
 function urlBase64ToUint8Array(base64String) {
-  if (!base64String) return new Uint8Array();
+  if (!base64String) throw new Error("Kunci VAPID belum dikonfigurasi.");
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
   const raw = window.atob(base64);
@@ -18,31 +17,36 @@ export function usePush(user) {
   const [permission, setPermission] = useState(
     typeof Notification !== "undefined" ? Notification.permission : "default"
   );
-  const [config, setConfig] = useState({ enabled: true, public_key: "BEl62iUYgUivxIkv69yViEuiBIa-59yN1j_V1x7M_1a1_X-example-vapid-key" });
-  const [subscribed, setSubscribed] = useState(() => localStorage.getItem("trexio_push_active") === "true");
+  const [config, setConfig] = useState({ enabled: false, public_key: null });
+  const [subscribed, setSubscribed] = useState(false);
 
   useEffect(() => {
     const hasNotification = typeof window !== "undefined" && "Notification" in window;
-    const hasSW = typeof navigator !== "undefined" && "serviceWorker" in navigator;
-    setSupported(hasNotification || hasSW);
+    const hasPush = typeof window !== "undefined"
+      && "serviceWorker" in navigator
+      && "PushManager" in window;
+    setSupported(hasNotification && hasPush);
 
+    let active = true;
     api.get("/push/config")
-      .then((r) => {
-        if (r.data) setConfig(r.data);
+      .then((response) => {
+        if (active && response.data) setConfig(response.data);
       })
-      .catch(() => {});
+      .catch((error) => {
+        if (active) setConfig({ enabled: false, public_key: null });
+        console.error("[Push] Server configuration unavailable:", error);
+      });
 
-    if (hasSW && "PushManager" in window) {
+    if (hasPush) {
       navigator.serviceWorker.ready
-        .then((reg) => reg.pushManager.getSubscription())
-        .then((sub) => {
-          if (sub) {
-            setSubscribed(true);
-            localStorage.setItem("trexio_push_active", "true");
-          }
+        .then((registration) => registration.pushManager.getSubscription())
+        .then((subscription) => {
+          if (active) setSubscribed(Boolean(subscription));
         })
-        .catch(() => {});
+        .catch((error) => console.error("[Push] Subscription status unavailable:", error));
     }
+
+    return () => { active = false; };
   }, []);
 
   const enable = useCallback(async () => {
@@ -50,98 +54,79 @@ export function usePush(user) {
       toast.error("Silakan login untuk mengaktifkan notifikasi push.");
       return;
     }
-
-    let perm = permission;
-    if (typeof Notification !== "undefined") {
-      try {
-        perm = await Notification.requestPermission();
-        setPermission(perm);
-      } catch (e) {
-        // fallback
-      }
-    }
-
-    if (perm === "denied") {
-      toast.error("Izin notifikasi ditolak di browser. Aktifkan di pengaturan browser Anda.");
+    if (!supported || !config?.enabled || !config?.public_key) {
+      toast.error("Push notification belum dikonfigurasi oleh server.");
       return;
     }
 
+    let createdSubscription = null;
     try {
-      if ("serviceWorker" in navigator && "PushManager" in window && config?.public_key) {
-        const reg = await navigator.serviceWorker.ready;
-        if (reg && reg.pushManager) {
-          const sub = await reg.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(config.public_key),
-          });
-          await api.post("/push/subscribe", sub.toJSON()).catch(() => {});
-        }
+      let nextPermission = permission;
+      if (typeof Notification !== "undefined" && nextPermission !== "granted") {
+        nextPermission = await Notification.requestPermission();
+        setPermission(nextPermission);
       }
-    } catch (e) {
-      console.log("[Push SW] SW Push subscribe fallback to Notification API:", e.message);
-    }
+      if (nextPermission !== "granted") {
+        throw new Error("Izin notifikasi belum diberikan.");
+      }
 
-    setSubscribed(true);
-    localStorage.setItem("trexio_push_active", "true");
-    toast.success("🔔 Notifikasi Push Adventure Aktif!", {
-      description: "Anda akan menerima update status booking, reminder trip, dan pesan instan secara real-time.",
-    });
-
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        new Notification("Trexio Adventure Push Active", {
-          body: "Notifikasi update otomatis telah diaktifkan untuk akun Anda.",
-          icon: "/icon.png",
+      const registration = await navigator.serviceWorker.ready;
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(config.public_key),
         });
-      } catch (err) {
-        // Safe fallback
+        createdSubscription = subscription;
       }
+
+      await api.post("/push/subscribe", subscription.toJSON());
+      setSubscribed(true);
+      toast.success("Notifikasi push berhasil diaktifkan.");
+    } catch (error) {
+      if (createdSubscription) {
+        await createdSubscription.unsubscribe().catch(() => {});
+      }
+      setSubscribed(false);
+      toast.error(error.response?.data?.detail || error.message || "Gagal mengaktifkan notifikasi push.");
     }
-  }, [user, permission, config]);
+  }, [user, supported, config, permission]);
 
   const disable = useCallback(async () => {
     try {
-      if ("serviceWorker" in navigator && "PushManager" in window) {
-        const reg = await navigator.serviceWorker.ready;
-        const sub = await reg.pushManager.getSubscription();
-        if (sub) {
-          await api.post("/push/unsubscribe", sub.toJSON()).catch(() => {});
-          await sub.unsubscribe();
-        }
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription) {
+        await api.post("/push/unsubscribe", subscription.toJSON());
+        await subscription.unsubscribe();
       }
-    } catch (e) {
-      // Safe fallback
+      setSubscribed(false);
+      toast.info("Notifikasi push dinonaktifkan.");
+    } catch (error) {
+      toast.error(error.response?.data?.detail || error.message || "Gagal menonaktifkan notifikasi push.");
     }
-
-    setSubscribed(false);
-    localStorage.removeItem("trexio_push_active");
-    toast.info("Notifikasi push dinonaktifkan.");
   }, []);
 
   const sendTest = useCallback(async () => {
-    try {
-      const r = await api.post("/push/test");
-      toast.success("🚀 Test Push Notification Terkirim!", {
-        description: r.data.message || "Push notification berhasil dikirim ke perangkat Anda.",
-      });
-
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("🔔 Trexio Test Push Update", {
-          body: "Status trip Gunung Rinjani Anda telah diperbarui menjadi CONFIRMED!",
-          icon: "/icon.png",
-        });
-      }
-    } catch (e) {
-      toast.info("Notifikasi Test Simulasi Terkirim!");
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("🔔 Trexio Test Push Update", {
-          body: "Push notification system aktif dan siap menerima update otomatis.",
-          icon: "/icon.png",
-        });
-      }
+    if (!subscribed) {
+      toast.error("Aktifkan notifikasi push sebelum mengirim pengujian.");
+      return;
     }
-  }, []);
+    try {
+      const response = await api.post("/push/test");
+      toast.success(response.data?.message || "Permintaan test push berhasil dikirim ke server.");
+    } catch (error) {
+      toast.error(error.response?.data?.detail || error.message || "Server gagal mengirim test push.");
+    }
+  }, [subscribed]);
 
-  return { supported, permission, enabled: config?.enabled ?? true, subscribed, enable, disable, sendTest };
+  return {
+    supported,
+    permission,
+    enabled: Boolean(config?.enabled && config?.public_key),
+    subscribed,
+    enable,
+    disable,
+    sendTest,
+  };
 }
-
