@@ -11,6 +11,8 @@ on:
       - "scripts/verify-09c-post-extraction-integrity.js"
       - "scripts/verify-09e-09f-pwa-runtime.js"
       - ".github/workflows/09e-09f-runtime-pwa.yml"
+      - ".github/workflows/10c-tenant-isolation.yml"
+      - ".github/workflows/10p10-tenant-bulk-scope.yml"
       - "package.json"
       - "eslint.config.mjs"
       - "scripts/security-scan.js"
