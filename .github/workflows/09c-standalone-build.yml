@@ -11,6 +11,8 @@ on:
       - "apps/admin/**"
       - "packages/**"
       - ".github/workflows/09c-standalone-build.yml"
+      - ".github/workflows/10c-tenant-isolation.yml"
+      - ".github/workflows/10p10-tenant-bulk-scope.yml"
       - "package.json"
       - "scripts/verify-standalone-apps.js"
       - "server.js"
