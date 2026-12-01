@@ -1,6 +1,19 @@
 name: Trexio 10C Tenant Isolation Gate
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/server.js'
+      - 'apps/api/modules/repositories/**'
+      - 'apps/api/modules/persistence/**'
+      - 'supabase/migrations/**'
+      - 'apps/api/security/**'
+      - 'scripts/test-tenant-isolation.js'
+      - 'scripts/verify-10c-tenant-isolation.js'
+      - '.github/workflows/10c-tenant-isolation.yml'
+      - '.github/workflows/10p10-tenant-bulk-scope.yml'
+      - 'package.json'
   pull_request:
     paths:
       - 'apps/api/server.js'
