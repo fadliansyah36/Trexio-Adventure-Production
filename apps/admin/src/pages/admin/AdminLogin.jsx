@@ -173,7 +173,7 @@ export default function AdminLogin() {
   function handleOpenForgot() {
     setIsForgotMode(true);
     setForgotStep("request");
-    setForgotEmail(email || "admin@trexio.id");
+    setForgotEmail(email || "");
     setForgotEmailError("");
     setResetErrors({ token: "", password: "" });
     setServerError("");
@@ -444,7 +444,7 @@ export default function AdminLogin() {
                           setEmail(e.target.value);
                           if (fieldErrors.email) setFieldErrors({ ...fieldErrors, email: "" });
                         }}
-                        placeholder="admin@trexio.id"
+                        placeholder="Email akun admin yang terdaftar"
                         autoComplete="email"
                         disabled={loading}
                         className={`pl-10 bg-slate-950/80 border text-slate-100 placeholder:text-slate-600 focus-visible:ring-emerald-500 font-['Manrope'] text-sm h-11 rounded-xl transition-all ${
