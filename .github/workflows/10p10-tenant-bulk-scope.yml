@@ -12,6 +12,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/10p10-tenant-bulk-scope.yml'
+      - '.github/workflows/09c-standalone-build.yml'
+      - '.github/workflows/09e-09f-runtime-pwa.yml'
+      - '.github/workflows/10c-tenant-isolation.yml'
   pull_request:
     branches: [main]
     paths:
