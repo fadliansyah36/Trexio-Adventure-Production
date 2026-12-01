@@ -432,7 +432,6 @@ export default function CategoryPage() {
       setOrderModalOpen(false);
 
       if (actionType === "checkout") {
-        sessionStorage.setItem("trexio_checkout_cart", JSON.stringify([payload]));
         toast.success("Mengarahkan ke pembayaran...");
         nav("/checkout");
       } else {
