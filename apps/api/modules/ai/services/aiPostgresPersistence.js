@@ -1,4 +1,4 @@
-const repository = require('../repositories/appDocumentRepository');
+const repository = require('../../repositories/appDocumentRepository');
 
 async function loadCollection(collection) {
   return repository.list(collection);
