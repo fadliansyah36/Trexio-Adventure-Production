@@ -139,7 +139,7 @@ function walk(target) {
 function scanLegacyRootImport(file) {
   if (shouldSkip(file) || !EXTENSIONS.has(path.extname(file))) return;
   const source = fs.readFileSync(file, 'utf8');
-  const importPattern = /(?:require\\s*\\(\\s*|from\\s+|import\\s*\\(\\s*)['"]([^'"]+)['"]/g;
+  const importPattern = /(?:require\s*\(\s*|from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
   const legacyRoot = path.join(ROOT, 'src');
   let match;
   while ((match = importPattern.exec(source))) {
@@ -147,7 +147,7 @@ function scanLegacyRootImport(file) {
     if (!specifier.startsWith('.')) continue;
     const resolved = path.resolve(path.dirname(file), specifier);
     if (resolved === legacyRoot || resolved.startsWith(legacyRoot + path.sep)) {
-      const line = source.slice(0, match.index).split(/\\r?\\n/).length;
+      const line = source.slice(0, match.index).split(/\r?\n/).length;
       add(file, line, 'LEGACY_ROOT_SRC_IMPORT', specifier);
     }
   }
