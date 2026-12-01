@@ -33,5 +33,5 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install --ignore-scripts
       - run: npm run test:10p10-tenant-bulk-scope
