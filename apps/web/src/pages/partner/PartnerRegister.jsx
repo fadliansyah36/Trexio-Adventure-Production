@@ -129,19 +129,6 @@ export default function PartnerRegister() {
             }));
           }
 
-          if (!vData) {
-            try {
-              const draftRaw = localStorage.getItem("trx_partner_vendor_draft");
-              if (draftRaw) {
-                const draft = JSON.parse(draftRaw);
-                if (draft && typeof draft === "object") {
-                  setVendorForm((prev) => ({ ...prev, ...draft }));
-                }
-              }
-            } catch {
-              // ignore
-            }
-          }
         }
       } catch {
         // Fallback
@@ -155,15 +142,15 @@ export default function PartnerRegister() {
     if (!formData.brand_name && !formData.email) return;
     try {
       await api.patch("/vendor/me", formData);
-    } catch {
-      // Local storage backup handles offline draft
+    } catch (error) {
+      console.error("[PartnerRegister] Vendor draft save failed:", error);
+      throw error;
     }
   };
 
   const { status: partnerVendorAutoSaveStatus, lastSavedAt: partnerVendorAutoSaveTime } = useAutoSave({
     data: vendorForm,
     onSave: handleAutoSavePartnerVendor,
-    storageKey: "trx_partner_vendor_draft",
     debounceMs: 600,
     enabled: activeTab === "vendor",
   });
