@@ -3,8 +3,19 @@ name: 09C Standalone Build Gate
 # Closure verification trigger: every change to an extracted app re-runs all three independent build jobs.
 
 on:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "apps/api/**"
+      - "apps/web/**"
+      - "apps/admin/**"
+      - "packages/**"
+      - ".github/workflows/09c-standalone-build.yml"
+      - "package.json"
+      - "scripts/verify-standalone-apps.js"
+      - "server.js"
+  push:
+    branches: [main, mission/10p-real-data-architecture-hardening]
     paths:
       - "apps/api/**"
       - "apps/web/**"
@@ -31,6 +42,14 @@ jobs:
           cache-dependency-path: apps/api/package.json
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - name: Check changed API module syntax
+        run: |
+          node --check modules/ai/services/ai-smart-search.service.js
+          node --check modules/ai/services/ai-adventure-intelligence.service.js
+          node --check modules/ai/services/ai-seo.service.js
+          node --check modules/ai/services/ai-evaluation.service.js
+          node --check modules/runtime/businessState.js
+          node --check modules/repositories/appDocumentRepository.js
 
   web:
     runs-on: ubuntu-latest
@@ -73,3 +92,6 @@ jobs:
       - run: npm run verify:09d-dependencies
       - run: npm run verify:09c-post-extraction
       - run: npm run verify:09e-09f
+      - run: npm run verify:10p2-global-state
+      - run: npm run verify:10p2-server-global-state
+      - run: npm run verify:real-data-architecture

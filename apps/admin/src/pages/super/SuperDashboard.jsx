@@ -52,14 +52,7 @@ export default function SuperDashboard() {
       ]
     : [];
 
-  const funnelSteps = [
-    { step: "VISITORS", count: 12450, percentage: 100 },
-    { step: "PRODUCT VIEW", count: 5820, percentage: 46.7 },
-    { step: "SELECT SCHEDULE", count: 2110, percentage: 36.2 },
-    { step: "CHECKOUT", count: 1280, percentage: 60.6 },
-    { step: "PAYMENT INITIATED", count: 940, percentage: 73.4 },
-    { step: "PAYMENT SUCCESS", count: 870, percentage: 92.5 },
-  ];
+  const funnelSteps = Array.isArray(executiveKpis?.funnel_steps) ? executiveKpis.funnel_steps : [];
 
   return (
     <div className="space-y-8 text-neutral-100">
@@ -142,7 +135,7 @@ export default function SuperDashboard() {
             <div className="bg-black/50 p-4 rounded-xl border border-white/5 space-y-1">
               <span className="text-neutral-400 font-bold text-[10px] uppercase">Platform Conversion Rate</span>
               <div className="text-2xl font-black text-purple-400">{executiveKpis.conversion_rate}%</div>
-              <span className="text-[10px] text-emerald-400 font-semibold">+0.8% dari bulan lalu</span>
+              <span className="text-[10px] text-neutral-400 font-semibold">{executiveKpis.conversion_growth || "Perubahan belum tersedia"}</span>
             </div>
           </div>
         </div>
@@ -183,26 +176,26 @@ export default function SuperDashboard() {
               <Pulse size={18} className="text-emerald-400" /> Infrastructure & API Health
             </h2>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> {health?.status || "HEALTHY"}
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" /> {health?.status || "UNKNOWN"}
             </span>
           </div>
 
           <div className="space-y-2.5 text-xs font-mono">
             <div className="flex justify-between p-2 rounded bg-black/40 border border-white/5">
               <span className="text-neutral-400">Database Engine</span>
-              <span className="text-emerald-400 font-bold">{health?.database?.status || "ONLINE"} ({health?.database?.latency || "2ms"})</span>
+              <span className="text-emerald-400 font-bold">{health?.database?.status || "UNKNOWN"} ({health?.database?.latency ?? "—"})</span>
             </div>
             <div className="flex justify-between p-2 rounded bg-black/40 border border-white/5">
               <span className="text-neutral-400">Payment Gateway</span>
-              <span className="text-emerald-400 font-bold">{health?.payment_gateway?.status || "ONLINE"}</span>
+              <span className="text-emerald-400 font-bold">{health?.payment_gateway?.status || "UNKNOWN"}</span>
             </div>
             <div className="flex justify-between p-2 rounded bg-black/40 border border-white/5">
               <span className="text-neutral-400">Webhook Listener</span>
-              <span className="text-sky-400 font-bold">{health?.webhook_listener?.status || "LISTENING"}</span>
+              <span className="text-sky-400 font-bold">{health?.webhook_listener?.status || "UNKNOWN"}</span>
             </div>
             <div className="flex justify-between p-2 rounded bg-black/40 border border-white/5">
               <span className="text-neutral-400">Memory Usage</span>
-              <span className="text-neutral-200">{health?.memory_usage || "142 MB / 512 MB"}</span>
+              <span className="text-neutral-200">{health?.memory_usage || "—"}</span>
             </div>
           </div>
         </div>
@@ -215,13 +208,13 @@ export default function SuperDashboard() {
         </h2>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          {funnelSteps.map((f, i) => (
-            <div key={f.step} className="p-3 bg-black/40 rounded-xl border border-white/5 text-center space-y-1">
-              <div className="text-[9px] uppercase font-black text-neutral-400">{f.step}</div>
-              <div className="text-lg font-black text-white">{f.count.toLocaleString("id-ID")}</div>
-              <div className="text-[10px] font-bold text-emerald-400">{f.percentage}% conversion</div>
+          {funnelSteps.length > 0 ? funnelSteps.map((f, i) => (
+            <div key={f.step || f.stage || i} className="p-3 bg-black/40 rounded-xl border border-white/5 text-center space-y-1">
+              <div className="text-[9px] uppercase font-black text-neutral-400">{f.step || f.stage}</div>
+              <div className="text-lg font-black text-white">{Number(f.count || 0).toLocaleString("id-ID")}</div>
+              <div className="text-[10px] font-bold text-emerald-400">{f.percentage ?? f.conversion_rate ?? "—"}% conversion</div>
             </div>
-          ))}
+          )) : <div className="col-span-full text-center py-6 text-neutral-500">Data funnel belum tersedia dari API.</div>}
         </div>
       </div>
 

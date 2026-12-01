@@ -1,0 +1,36 @@
+name: Trexio 10P.10 Tenant Bulk Write Guard
+
+on:
+  push:
+    branches:
+      - mission/10p-real-data-architecture-hardening
+    paths:
+      - 'apps/api/modules/repositories/bookingRepository.js'
+      - 'apps/api/modules/repositories/paymentRepository.js'
+      - 'scripts/test-10p10-tenant-bulk-scope.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/10p10-tenant-bulk-scope.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/api/modules/repositories/bookingRepository.js'
+      - 'apps/api/modules/repositories/paymentRepository.js'
+      - 'scripts/test-10p10-tenant-bulk-scope.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/10p10-tenant-bulk-scope.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tenant-bulk-write-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: npm run test:10p10-tenant-bulk-scope

@@ -28,32 +28,6 @@ export default function ChatWidget({ onSwitchToAI }) {
   const [historyLogs, setHistoryLogs] = useState({});
   const messagesEndRef = useRef(null);
 
-  const storageKey = user ? `trexio_chat_logs_${user.id}` : "trexio_chat_logs_guest";
-
-  // Load history from localStorage on mount/user change
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        setHistoryLogs(JSON.parse(saved));
-      } else {
-        setHistoryLogs({});
-      }
-    } catch {
-      setHistoryLogs({});
-    }
-  }, [user, storageKey]);
-
-  // Helper to persist logs to localStorage
-  function saveLogsToStorage(updatedLogs) {
-    try {
-      setHistoryLogs(updatedLogs);
-      localStorage.setItem(storageKey, JSON.stringify(updatedLogs));
-    } catch (e) {
-      console.warn("Gagal menyimpan ke localStorage:", e);
-    }
-  }
-
   useEffect(() => {
     if (user && open) {
       loadConversations();
@@ -110,35 +84,18 @@ export default function ChatWidget({ onSwitchToAI }) {
             }
           });
         }
-        saveLogsToStorage(next);
         return next;
       });
     } catch (err) {
-      // Offline fallback: load conversations from localStorage
-      if (historyLogs && Object.keys(historyLogs).length > 0) {
-        const offlineList = Object.values(historyLogs).map((item) => ({
-          id: item.conv_id,
-          vendor_name: item.vendor_name,
-          updated_at: item.updated_at,
-        }));
-        setConversations(offlineList);
-        if (!activeConv && offlineList.length > 0) {
-          setActiveConv(offlineList[0]);
-        }
-      }
+      setConversations([]);
+      setHistoryLogs({});
+      setActiveConv(null);
+      toast.error(formatApiError(err.response?.data?.detail) || "Riwayat percakapan tidak dapat dimuat dari server.");
     }
   }
 
   async function loadMessages(convId) {
     if (!convId) return;
-    // Check localStorage cache first
-    const cached = Array.isArray(historyLogs?.[convId]?.messages)
-      ? historyLogs[convId].messages
-      : [];
-    if (cached.length > 0) {
-      setMessages(cached);
-    }
-
     try {
       const { data } = await api.get(`/chat/conversations/${convId}/messages`);
       const freshMessages = Array.isArray(data)
@@ -150,7 +107,6 @@ export default function ChatWidget({ onSwitchToAI }) {
         : [];
       setMessages(freshMessages);
 
-      // Update localStorage with fresh messages
       setHistoryLogs((prev) => {
         const currentConv = prev?.[convId] || {
           conv_id: convId,
@@ -165,13 +121,11 @@ export default function ChatWidget({ onSwitchToAI }) {
             messages: freshMessages,
           },
         };
-        saveLogsToStorage(updatedLogs);
         return updatedLogs;
       });
     } catch (err) {
-      if (cached.length === 0) {
-        toast.error("Gagal memuat pesan chat");
-      }
+      setMessages([]);
+      toast.error(formatApiError(err.response?.data?.detail) || "Gagal memuat pesan chat dari server.");
     }
   }
 
@@ -192,7 +146,7 @@ export default function ChatWidget({ onSwitchToAI }) {
       setMessages((prev) => {
         const updatedMsgs = [...prev, newMsg];
 
-        // Save to localStorage
+        // Update the in-memory view from the successful server response.
         setHistoryLogs((prevLogs) => {
           const convData = prevLogs[activeConv.id] || {
             conv_id: activeConv.id,
@@ -207,8 +161,7 @@ export default function ChatWidget({ onSwitchToAI }) {
               messages: updatedMsgs,
             },
           };
-          saveLogsToStorage(updatedLogs);
-          return updatedLogs;
+            return updatedLogs;
         });
 
         return updatedMsgs;
@@ -221,15 +174,6 @@ export default function ChatWidget({ onSwitchToAI }) {
       toast.error(formatApiError(err.response?.data?.detail) || "Gagal mengirim pesan");
     } finally {
       setLoading(false);
-    }
-  }
-
-  function handleClearHistory() {
-    try {
-      localStorage.removeItem(storageKey);
-      setHistoryLogs({});
-    } catch (e) {
-      console.warn("Gagal menghapus localStorage:", e);
     }
   }
 
@@ -297,7 +241,7 @@ export default function ChatWidget({ onSwitchToAI }) {
               {user && (
                 <button
                   type="button"
-                  title="Riwayat Percakapan (localStorage)"
+                  title="Riwayat Percakapan dari Server"
                   aria-label="Riwayat Percakapan"
                   onClick={() => setViewMode(viewMode === "chat" ? "history" : "chat")}
                   className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 text-xs font-semibold ${
@@ -347,7 +291,6 @@ export default function ChatWidget({ onSwitchToAI }) {
             <ChatHistory
               historyLogs={historyLogs}
               onSelectConversation={handleSelectFromHistory}
-              onClearHistory={handleClearHistory}
               onBackToChat={() => setViewMode("chat")}
             />
           ) : (

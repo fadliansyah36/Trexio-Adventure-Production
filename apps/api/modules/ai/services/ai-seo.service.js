@@ -13,8 +13,7 @@
  * - Internal Linking Engine
  */
 
-const fs = require('fs');
-const path = require('path');
+const { loadCollection, loadSingleton, saveDocument, saveSingleton } = require('./aiPostgresPersistence');
 const urlModule = require('url');
 const http = require('http');
 const https = require('https');
@@ -24,11 +23,6 @@ const aiSecurityService = require('./ai-security.service');
 const aiEventService = require('./ai-event.service');
 const aiFeatureFlagsService = require('./ai-feature-flags.service');
 const { AI_FEATURE_FLAGS, AI_EVENT_TYPES } = require('../types');
-
-const DATA_DIR = path.join(__dirname, '..', '..', '..', 'data');
-const ARTICLES_FILE = path.join(DATA_DIR, 'db_articles.json');
-const SEO_CONFIG_FILE = path.join(DATA_DIR, 'db_seo_config.json');
-const NEWS_SOURCES_FILE = path.join(DATA_DIR, 'db_news_sources.json');
 
 const DEFAULT_BASE_URL = process.env.PUBLIC_APP_URL || process.env.APP_URL || 'https://www.trexio.id';
 
@@ -68,134 +62,6 @@ const DEFAULT_NEWS_SOURCES = [
   },
 ];
 
-// Seed Articles based on Real Trexio Master Data & Destinations
-const DEFAULT_SEED_ARTICLES = [
-  {
-    id: 'art_prau_guide_2026',
-    slug: 'panduan-lengkap-pendakian-gunung-prau-dieng-2026',
-    title: 'Panduan Lengkap Pendakian Gunung Prau Dieng 2026: Jalur, SIMAKSI, dan Peralatan Mandatory',
-    category: 'Destination Guide',
-    excerpt: 'Simak panduan resmi pendakian Gunung Prau 2.565 MDPL melalui Patak Banteng, Dwarawati, dan Kalilembu. Lengkap dengan estimasi biaya open trip, persiapan fisik, dan rekomendasi vendor terverifikasi.',
-    content: `## Pendahuluan Gunung Prau 2.565 MDPL
-
-Gunung Prau yang terletak di kawasan Dataran Tinggi Dieng, Jawa Tengah, menjadi salah satu destinasi pendakian favorit pendaki pemula maupun senior di Indonesia. Terkenal dengan pemandangan **Golden Sunrise** terbaik se-Asia Tenggara dan hamparan bukit Teletubbies yang menghijau.
-
-### Pilihan Jalur Pendakian Resmi
-1. **Jalur Patak Banteng**: Jalur tersingkat dan terpopuler dengan durasi 2-3 jam perjalanan menuju puncak.
-2. **Jalur Dwarawati**: Jalur dengan landskap kebun teh yang asri dan tanjakan yang relatif landai.
-3. **Jalur Kalilembu**: Cocok bagi pendaki yang menginginkan suasana tenang dengan vegetasi lebat.
-
-### Ketentuan SIMAKSI & Peralatan Wajib
-- Kartu Identitas Resmi (KTP/SIM/Paspor).
-- Surat Keterangan Sehat terbaru.
-- Tenda double layer berstandar ketahanan angin Dieng.
-- Sleeping bag dengan rating suhu minimal 5°C.
-- Jaket windproof dan sepatu hiking anti-selip.
-
-### Rekomendasi Layanan Pendakian di TREXIO
-Bagi Anda yang tidak ingin repot mengurus konsumsi, SIMAKSI, dan porter, Anda dapat memesan paket **Open Trip Gunung Prau** atau menyewa peralatan kamping lengkap melalui mitra vendor terverifikasi di platform TREXIO.`,
-    featured_image: 'https://images.unsplash.com/photo-1589182373726-e4f658ab50f0?auto=format&fit=crop&w=1200&q=80',
-    author_name: 'Tim Redaksi TREXIO Explore',
-    author_role: 'Outdoor Education Specialist',
-    source_name: 'Balai Taman Nasional & Dinas Pariwisata Wonosobo',
-    source_url: 'https://kemenparekraf.go.id',
-    source_verified: true,
-    published_date: '2026-02-10T08:00:00.000Z',
-    retrieved_date: '2026-02-10T08:00:00.000Z',
-    last_verified: new Date().toISOString(),
-    status: 'published',
-    seo_title: 'Panduan Pendakian Gunung Prau 2026 - Jalur Patak Banteng & SIMAKSI | TREXIO',
-    meta_description: 'Panduan terlengkap pendakian Gunung Prau Dieng 2.565 MDPL. Info jalur Patak Banteng, SIMAKSI resmi, peralatan wajib, dan pendaftaran Open Trip terverifikasi.',
-    keywords: ['Gunung Prau', 'Open Trip Prau', 'SIMAKSI Prau', 'Patak Banteng', 'Guide Gunung Prau', 'Sewa Alat Outdoor Wonosobo'],
-    canonical_url: 'https://www.trexio.id/explore/panduan-lengkap-pendakian-gunung-prau-dieng-2026',
-    related_destination: 'Gunung Prau',
-    related_product_ids: ['trip_prau_01', 'trip_prau_02'],
-    views_count: 1420,
-    shares_count: 89,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'art_rinjani_cuaca_2026',
-    slug: 'info-cuaca-dan-status-buka-tutup-jalur-pendakian-gunung-rinjani-2026',
-    title: 'Info Terkini Status Jalur Pendakian Gunung Rinjani & Imbauan Cuaca Ekstrem',
-    category: 'Adventure News',
-    excerpt: 'Update resmi Balai Taman Nasional Gunung Rinjani (BTNGR) mengenai kuota harian SIMAKSI e-Rinjani, keselamatan cuaca ekstrem, dan standar lisensi APGI untuk pemandu gunung.',
-    content: `## Update Resmi Pendakian Gunung Rinjani 3.726 MDPL
-
-Balai Taman Nasional Gunung Rinjani (BTNGR) mengimbau seluruh calon pendaki dan penjelajah untuk memperhatikan kondisi cuaca terkini serta mematuhi protokol keselamatan pendakian.
-
-### Poin Penting Kuota & Ketentuan SIMAKSI
-- **Kuota Pendakian**: Pendaftaran wajib dilakukan secara online melalui aplikasi resmi e-Rinjani.
-- **Penggunaan Guide APGI**: Setiap kelompok pendaki sangat disarankan atau diwajibkan menggunakan **Guide Terlisensi APGI / BNSP** untuk menjamin keselamatan di jalur kritis seperti Sembalun dan Torean.
-- **Zero Waste Trekking**: Seluruh sampah plastik dan kaleng wajib dibawa turun kembali dan diperiksa di pos pemeriksaan.
-
-### Booking Guide & Porter Terverifikasi
-Di TREXIO, seluruh mitra Guide dan Porter Gunung Rinjani yang terdaftar telah melewati audit dokumen verifikasi KTP, lisensi BNSP, serta Sertifikasi APGI demi kenyamanan pendaki.`,
-    featured_image: 'https://images.unsplash.com/photo-1544735716-392fe2489ffa?auto=format&fit=crop&w=1200&q=80',
-    author_name: 'Redaksi Kebencanaan & Safety TREXIO',
-    author_role: 'Safety & Emergency Editor',
-    source_name: 'Balai Taman Nasional Gunung Rinjani (BTNGR)',
-    source_url: 'https://rinjaninationalpark.id',
-    source_verified: true,
-    published_date: '2026-02-12T10:00:00.000Z',
-    retrieved_date: '2026-02-12T10:00:00.000Z',
-    last_verified: new Date().toISOString(),
-    status: 'published',
-    seo_title: 'Info Status Pendakian Gunung Rinjani 2026 & Syarat Guide APGI | TREXIO',
-    meta_description: 'Update resmi status pendakian Gunung Rinjani 3.726 MDPL. Informasi e-Rinjani, kuota harian, syarat Guide APGI terlisensi, dan pemesanan porter resmi.',
-    keywords: ['Gunung Rinjani', 'Guide Rinjani APGI', 'Porter Rinjani', 'Open Trip Rinjani', 'e-Rinjani SIMAKSI'],
-    canonical_url: 'https://www.trexio.id/explore/info-cuaca-dan-status-buka-tutup-jalur-pendakian-gunung-rinjani-2026',
-    related_destination: 'Gunung Rinjani',
-    related_product_ids: ['trip_rinjani_01'],
-    views_count: 2150,
-    shares_count: 142,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  },
-  {
-    id: 'art_gear_winter_hiking',
-    slug: 'tips-memilih-tenda-dan-sleeping-bag-untuk-suhu-ekstrem-pegunungan-indonesia',
-    title: 'Tips Memilih Tenda & Sleeping Bag untuk Suhu Dingin Ekstrem Pegunungan Indonesia',
-    category: 'Gear Guide',
-    excerpt: 'Suhu puncak gunung seperti Dieng, Rinjani, dan Semeru dapat turun hingga di bawah 5°C. Pelajari spesifikasi tenda tahan angin dan rating suhu sleeping bag sebelum menyewa alat outdoor.',
-    content: `## Menghadapi Suhu Dingin Puncak Gunung
-
-Pendakian di Indonesia sering kali menyajikan tantangan kelembapan tinggi dan angin kencang di area camp ridge (punggungan). Pemilihan perlengkapan kamping yang tepat sangat menentukan keselamatan dari risiko hipotermia.
-
-### 1. Spesifikasi Tenda Tahan Angin
-- **Frame Aluminium**: Lebih lentur dan tahan banting dibanding frame fiberglass saat diterpa angin kencang.
-- **Double Layer & Hydrostatic Head**: Pastikan outerwear memiliki indeks tahan air minimal 2.000 mm - 3.000 mm.
-
-### 2. Rating Comfort Sleeping Bag
-- Pilih bahan sintetis berkualitas atau goose down untuk insulator maksimal.
-- Perhatikan **Comfort Rating** (bukan Extreme Rating). Untuk gunung berketinggian di atas 2.500 MDPL, pilih SB dengan Comfort Rating 0°C - 5°C.
-
-### Sewa Peralatan Outdoor Terverifikasi
-Sebelum mendaki, manfaatkan fitur **Sewa Alat Outdoor TREXIO** untuk menyewa tenda, sleeping bag, matras alumunium, dan kompor dari toko rental terpercaya di sekitar lokasi basecamp.`,
-    featured_image: 'https://images.unsplash.com/photo-1510312305653-8ed496efae75?auto=format&fit=crop&w=1200&q=80',
-    author_name: 'Deni Outdoor Gear Lab',
-    author_role: 'Gear & Equipment Reviewer',
-    source_name: 'Asosiasi Pemandu Gunung Indonesia (APGI)',
-    source_url: 'https://apgi.or.id',
-    source_verified: true,
-    published_date: '2026-01-28T09:30:00.000Z',
-    retrieved_date: '2026-01-28T09:30:00.000Z',
-    last_verified: new Date().toISOString(),
-    status: 'published',
-    seo_title: 'Tips Memilih Tenda & Sleeping Bag Suhu Ekstrem - Gear Guide | TREXIO',
-    meta_description: 'Panduan memilih tenda aluminium frame dan sleeping bag suhu ekstrem untuk kamping gunung. Dapatkan rental perlengkapan outdoor terdekat di TREXIO.',
-    keywords: ['Sewa Alat Outdoor', 'Sewa Tenda Dome', 'Sleeping Bag Gunung', 'Rental Alat Camping Wonosobo', 'Rental Outdoor Garut'],
-    canonical_url: 'https://www.trexio.id/explore/tips-memilih-tenda-dan-sleeping-bag-untuk-suhu-ekstrem-pegunungan-indonesia',
-    related_destination: 'Gunung Bromo',
-    related_product_ids: [],
-    views_count: 980,
-    shares_count: 53,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }
-];
-
 class AISeoService {
   constructor() {
     this.articles = [];
@@ -209,91 +75,33 @@ class AISeoService {
       last_audit_date: null,
       last_audit_score: 92,
     };
-    this.init();
+    this.ready = this.init();
   }
 
-  ensureDataDir() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-  }
-
-  init() {
-    this.ensureDataDir();
-    this.loadArticles();
-    this.loadSources();
-    this.loadSeoConfig();
-  }
-
-  loadArticles() {
+  async init() {
     try {
-      if (fs.existsSync(ARTICLES_FILE)) {
-        const raw = fs.readFileSync(ARTICLES_FILE, 'utf8');
-        this.articles = JSON.parse(raw);
-      } else {
-        this.articles = [...DEFAULT_SEED_ARTICLES];
-        this.saveArticles();
-      }
-    } catch (e) {
-      console.error('[AISeoService] Error loading articles:', e.message);
-      this.articles = [...DEFAULT_SEED_ARTICLES];
+      this.articles = await loadCollection('ai_articles');
+      this.sources = await loadCollection('ai_news_sources');
+      const config = await loadSingleton('ai_seo_config');
+      if (config?.config) this.seoConfig = { ...this.seoConfig, ...config.config };
+    } catch (err) {
+      console.error('[AISeoService] Failed loading PostgreSQL state:', err.message);
+      throw err;
     }
   }
 
-  saveArticles() {
-    try {
-      this.ensureDataDir();
-      fs.writeFileSync(ARTICLES_FILE, JSON.stringify(this.articles, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[AISeoService] Error saving articles:', e.message);
-    }
+  async saveArticles() {
+    await Promise.all(this.articles.map((article) => saveDocument('ai_articles', article)));
   }
 
-  loadSources() {
-    try {
-      if (fs.existsSync(NEWS_SOURCES_FILE)) {
-        const raw = fs.readFileSync(NEWS_SOURCES_FILE, 'utf8');
-        this.sources = JSON.parse(raw);
-      } else {
-        this.sources = [...DEFAULT_NEWS_SOURCES];
-        this.saveSources();
-      }
-    } catch (e) {
-      console.error('[AISeoService] Error loading sources:', e.message);
-      this.sources = [...DEFAULT_NEWS_SOURCES];
-    }
+  async saveSources() {
+    await Promise.all(this.sources.map((source) => saveDocument('ai_news_sources', source)));
   }
 
-  saveSources() {
-    try {
-      this.ensureDataDir();
-      fs.writeFileSync(NEWS_SOURCES_FILE, JSON.stringify(this.sources, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[AISeoService] Error saving sources:', e.message);
-    }
+  async saveSeoConfig() {
+    await saveSingleton('ai_seo_config', { config: this.seoConfig });
   }
 
-  loadSeoConfig() {
-    try {
-      if (fs.existsSync(SEO_CONFIG_FILE)) {
-        const raw = fs.readFileSync(SEO_CONFIG_FILE, 'utf8');
-        this.seoConfig = { ...this.seoConfig, ...JSON.parse(raw) };
-      } else {
-        this.saveSeoConfig();
-      }
-    } catch (e) {
-      console.error('[AISeoService] Error loading SEO config:', e.message);
-    }
-  }
-
-  saveSeoConfig() {
-    try {
-      this.ensureDataDir();
-      fs.writeFileSync(SEO_CONFIG_FILE, JSON.stringify(this.seoConfig, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[AISeoService] Error saving SEO config:', e.message);
-    }
-  }
 
   // =========================================================================
   // 1. ARTICLE & CONTENT HUB CRUD
@@ -335,7 +143,7 @@ class AISeoService {
     const article = this.articles.find(a => a.slug === slug || a.id === slug);
     if (article) {
       article.views_count = (article.views_count || 0) + 1;
-      this.saveArticles();
+      void this.saveArticles();
     }
     return article;
   }
@@ -373,7 +181,7 @@ class AISeoService {
     };
 
     this.articles.unshift(newArticle);
-    this.saveArticles();
+    void this.saveArticles();
     return newArticle;
   }
 
@@ -395,7 +203,7 @@ class AISeoService {
     }
 
     this.articles[idx] = updated;
-    this.saveArticles();
+    void this.saveArticles();
     return updated;
   }
 
@@ -403,7 +211,7 @@ class AISeoService {
     const idx = this.articles.findIndex(a => a.id === id);
     if (idx !== -1) {
       this.articles.splice(idx, 1);
-      this.saveArticles();
+      void this.saveArticles();
       return true;
     }
     return false;
@@ -920,7 +728,7 @@ Aturan Ketat:
 
     this.seoConfig.last_audit_date = new Date().toISOString();
     this.seoConfig.last_audit_score = healthScore;
-    this.saveSeoConfig();
+    void this.saveSeoConfig();
 
     return {
       health_score: healthScore,

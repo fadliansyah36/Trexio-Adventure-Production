@@ -1,7 +1,6 @@
 /**
  * Helper utility for robust trip departure date resolution & formatting.
- * Ensures open trip, private trip, and QA test trips always have selectable batches
- * and interactive date options.
+ * Returns only departure dates and seat availability actually supplied by the database.
  */
 
 export function resolveTripDates(tripData) {
@@ -25,8 +24,6 @@ export function resolveTripDates(tripData) {
     "Jul", "Ags", "Sep", "Okt", "Nov", "Des"
   ];
 
-  const defaultSeats = tripData.available_seats || tripData.stock || 10;
-
   // Standardize existing dates
   let normalized = dates.map((d, idx) => {
     if (typeof d === "object" && d !== null) {
@@ -43,8 +40,8 @@ export function resolveTripDates(tripData) {
       return {
         date: dateVal,
         label: label || `Batch ${idx + 1}`,
-        seats_left: d.seats_left !== undefined ? d.seats_left : defaultSeats,
-        status: d.status || (d.seats_left === 0 ? "full" : "available"),
+        seats_left: d.seats_left !== undefined ? d.seats_left : null,
+        status: d.status || (d.seats_left === 0 ? "full" : "unknown"),
       };
     }
 
@@ -60,34 +57,10 @@ export function resolveTripDates(tripData) {
     return {
       date: dateStr,
       label,
-      seats_left: defaultSeats,
-      status: "available",
+      seats_left: null,
+      status: "unknown",
     };
   }).filter((item) => item.date);
-
-  // If no dates provided (e.g. newly created vendor trip or QA generated trip), generate 4 upcoming weekly batches
-  if (normalized.length === 0) {
-    const baseDate = new Date();
-    // Start from next 3 days
-    baseDate.setDate(baseDate.getDate() + 3);
-
-    for (let i = 1; i <= 4; i++) {
-      const d = new Date(baseDate);
-      d.setDate(baseDate.getDate() + ((i - 1) * 7));
-      const yyyy = d.getFullYear();
-      const mm = String(d.getMonth() + 1).padStart(2, "0");
-      const dd = String(d.getDate()).padStart(2, "0");
-      const dateStr = `${yyyy}-${mm}-${dd}`;
-
-      const label = `Batch ${i} (${d.getDate()} ${shortMonths[d.getMonth()]})`;
-      normalized.push({
-        date: dateStr,
-        label,
-        seats_left: defaultSeats,
-        status: "available",
-      });
-    }
-  }
 
   return normalized;
 }

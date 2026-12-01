@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams, useLocation, Link } from "react-router-dom";
 import { api, formatRupiah } from "@/lib/api";
 import { resolveTripDates, formatDateIndo } from "@/lib/tripDates";
 import { useAuth } from "@/context/AuthContext";
@@ -41,22 +41,22 @@ import {
 export default function Booking() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const { user } = useAuth();
+  const cartItemId = location.state?.cartItemId || null;
   const nav = useNavigate();
   const [trip, setTrip] = useState(null);
   const [step, setStep] = useState(1); // 1: date+qty, 2: data, 3: review
   const [selectedDate, setSelectedDate] = useState("");
   const [isCustomDate, setIsCustomDate] = useState(false);
   const [meetingPoint, setMeetingPoint] = useState("");
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(Math.max(1, Number(location.state?.quantity) || 1));
   const [contact, setContact] = useState({
     name: user?.name || "",
     email: user?.email || "",
     phone: user?.phone || "",
   });
-  const [participants, setParticipants] = useState([
-    { name: "", gender: "male", age: 25 },
-  ]);
+  const [participants, setParticipants] = useState([{ name: "", gender: "", age: "" }]);
   const [notes, setNotes] = useState("");
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
@@ -70,7 +70,7 @@ export default function Booking() {
       setTrip(r.data);
       const batches = resolveTripDates(r.data);
       const queryDate = searchParams.get("date");
-      const defaultDate = queryDate || batches.find(b => b.status !== "full")?.date || batches[0]?.date || new Date().toISOString().split("T")[0];
+      const defaultDate = queryDate || batches.find(b => b.status !== "full")?.date || batches[0]?.date || "";
       setSelectedDate(defaultDate);
 
       const rawPoints = Array.isArray(r.data.meeting_points)
@@ -78,8 +78,8 @@ export default function Booking() {
         : typeof r.data.meeting_points === "string"
         ? r.data.meeting_points.split(",").map((s) => s.trim()).filter(Boolean)
         : [];
-      const points = rawPoints.length > 0 ? rawPoints : ["Pos / Basecamp Resmi", "Hotel / Stasiun / Bandara (Pick-up Kustom)"];
-      setMeetingPoint(points[0] || "Pos / Basecamp Resmi");
+      const points = rawPoints;
+      setMeetingPoint(points.length === 1 ? points[0] : "");
     }).catch(() => {
       // Fallback check if id belongs to outdoor rental gear
       api.get(`/rentals/${id}`).then(() => {
@@ -95,7 +95,7 @@ export default function Booking() {
     setParticipants((prev) => {
       const next = [...prev];
       while (next.length < qty)
-        next.push({ name: "", gender: "male", age: 25 });
+        next.push({ name: "", gender: "", age: "" });
       while (next.length > qty) next.pop();
       return next;
     });
@@ -103,10 +103,14 @@ export default function Booking() {
 
   if (!trip) return <div className="trx-container py-20">Memuat...</div>;
 
-  const maxCap = trip.max_participants || trip.stock || 20;
-  const booked = trip.booked_seats || 0;
-  const remaining = Math.max(1, maxCap - booked);
-  const subtotal = trip.price * qty;
+  const maxCap = trip.max_participants ?? trip.stock ?? null;
+  const booked = trip.booked_seats ?? null;
+  const remaining = trip.available_seats !== null && trip.available_seats !== undefined && Number.isFinite(Number(trip.available_seats))
+    ? Number(trip.available_seats)
+    : maxCap !== null && booked !== null && Number.isFinite(Number(maxCap)) && Number.isFinite(Number(booked))
+      ? Math.max(0, Number(maxCap) - Number(booked))
+      : null;
+  const subtotal = Number.isFinite(Number(trip.price)) ? Number(trip.price) * qty : null;
 
   function updateParticipant(i, field, value) {
     setParticipants((p) =>
@@ -117,7 +121,9 @@ export default function Booking() {
   function nextStep() {
     if (step === 1) {
       if (!selectedDate) return toast.error("Pilih tanggal keberangkatan");
-      if (!meetingPoint) return toast.error("Pilih meeting point");
+      if (!meetingPoint) return toast.error("Meeting point resmi belum tersedia atau belum dipilih.");
+      if (!Number.isFinite(Number(trip.price)) || Number(trip.price) <= 0) return toast.error("Harga trip belum tersedia dari database.");
+      if (remaining === null) return toast.error("Kuota perjalanan belum tersedia dari database.");
       if (qty < 1 || qty > remaining)
         return toast.error(`Jumlah peserta 1-${remaining}`);
     }
@@ -139,9 +145,9 @@ export default function Booking() {
   function confirmAndGoCheckout() {
     const payload = {
       trip_id: trip.id,
-      category: trip.category || "private-trip",
-      price_unit: trip.price_unit || "orang",
-      price: trip.price || 0,
+      category: trip.category || null,
+      price_unit: trip.price_unit || null,
+      price: trip.price ?? null,
       quantity: qty,
       departure_date: selectedDate,
       meeting_point: meetingPoint,
@@ -154,11 +160,14 @@ export default function Booking() {
       contact_email: contact.email,
       contact_phone: contact.phone,
       special_notes: notes,
+      cart_item_id: cartItemId,
     };
-    sessionStorage.setItem("trexio_pending_booking", JSON.stringify(payload));
-    sessionStorage.setItem("trexio_pending_trip", JSON.stringify(trip));
+    if (payload.price === null || !Number.isFinite(Number(payload.price))) {
+      toast.error("Harga perjalanan belum tersedia dari database. Checkout tidak dapat dilanjutkan.");
+      return;
+    }
     setShowConfirmModal(false);
-    nav("/checkout");
+    nav("/checkout", { state: { pendingBooking: payload, pendingTrip: trip } });
   }
 
   const steps = [

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, formatRupiah } from "@/lib/api";
 import {
-  getStoredCart,
   fetchAndSyncCart,
   updateCartItemQuantity,
   removeCartItem,
@@ -35,9 +34,10 @@ export default function Cart() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [cartItems, setCartItems] = useState(() => getStoredCart());
+  const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [selectedIds, setSelectedIds] = useState(() => getStoredCart().map((item) => item.id));
+  const [cartError, setCartError] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [couponCode, setCouponCode] = useState("");
   const [discountAmount, setDiscountAmount] = useState(0);
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -47,7 +47,7 @@ export default function Cart() {
     fetchCart();
 
     const handleCartUpdated = (e) => {
-      const updated = e.detail || getStoredCart();
+      const updated = e.detail;
       if (Array.isArray(updated)) {
         setCartItems(updated);
         setSelectedIds((prev) => {
@@ -63,16 +63,16 @@ export default function Cart() {
   }, []);
 
   const fetchCart = async () => {
-    const cached = getStoredCart();
-    if (cached.length === 0) setLoading(true);
+    setLoading(true);
+    setCartError(null);
     try {
       const data = await fetchAndSyncCart();
-      if (Array.isArray(data)) {
-        setCartItems(data);
-        setSelectedIds(data.map((item) => item.id));
-      }
+      setCartItems(data);
+      setSelectedIds(data.map((item) => item.id));
     } catch (err) {
-      console.error("Fetch cart error:", err);
+      setCartItems([]);
+      setSelectedIds([]);
+      setCartError(err?.detail || err?.message || "Keranjang tidak dapat dimuat dari server.");
     } finally {
       setLoading(false);
     }
@@ -174,46 +174,32 @@ export default function Cart() {
       return;
     }
 
-    // Find first trip item or main booking item
-    const tripItem = selectedItems.find((i) => i.item_type === "trip" || i.item_type === "open_trip" || i.item_type === "open-trip" || i.item_type === "private-trip");
+    if (selectedItems.some((item) => item.price === null || item.price === undefined || !Number.isFinite(Number(item.price)))) {
+      toast.error("Harga item belum tersedia dari server. Checkout tidak dapat dilanjutkan.");
+      return;
+    }
+
+    // Trips must pass through the existing booking flow to select a real
+    // departure date and organizer-provided meeting point.
+    const tripItem = selectedItems.find((item) =>
+      ["trip", "open_trip", "open-trip", "private-trip"].includes(String(item.item_type || "").toLowerCase())
+    );
 
     if (tripItem) {
-      // Store in session storage for checkout workflow
-      const pendingBooking = {
-        trip_id: tripItem.item_id || tripItem.id,
-        category: tripItem.item_type || tripItem.options?.category || tripItem.category || "open-trip",
-        meeting_point: tripItem.options?.meeting_point || "Pos / Basecamp Resmi",
-        departure_date: tripItem.departure_date || new Date().toISOString().split("T")[0],
-        price: Number(tripItem.price) || 0,
-        price_unit: tripItem.options?.price_unit || tripItem.price_unit || "orang",
-        quantity: tripItem.quantity || 1,
-        participants: Array.from({ length: tripItem.quantity || 1 }, (_, i) => ({
-          name: user?.name || `Peserta ${i + 1}`,
-          phone: user?.phone || "",
-          id_card: "",
-        })),
-        cart_item_id: tripItem.id,
-      };
-
-      const pendingTrip = {
-        id: tripItem.item_id || tripItem.id,
-        title: tripItem.title,
-        price: tripItem.price,
-        cover_image: tripItem.cover_image,
-        destination: tripItem.options?.destination || tripItem.options?.location || "Gunung & Alam",
-        category: tripItem.item_type || tripItem.options?.category || tripItem.category || "open-trip",
-      };
-
-      sessionStorage.setItem("trexio_pending_booking", JSON.stringify(pendingBooking));
-      sessionStorage.setItem("trexio_pending_trip", JSON.stringify(pendingTrip));
-      navigate("/checkout");
-    } else {
-      // For any non-trip items (rental gear, guide, porter, basecamp, camping, homestay, shuttle, transport, wisata, event)
-      sessionStorage.removeItem("trexio_pending_booking");
-      sessionStorage.removeItem("trexio_pending_trip");
-      sessionStorage.setItem("trexio_checkout_cart", JSON.stringify(selectedItems));
-      navigate("/checkout");
+      const tripId = tripItem.item_id || tripItem.product_id;
+      if (!tripId) {
+        toast.error("Trip pada keranjang tidak memiliki referensi produk yang valid.");
+        return;
+      }
+      navigate(`/booking/${encodeURIComponent(tripId)}`, {
+        state: { cartItemId: tripItem.id, quantity: tripItem.quantity || 1 },
+      });
+      return;
     }
+
+    navigate("/checkout", {
+      state: { checkoutItemIds: selectedItems.map((item) => item.id).filter(Boolean) },
+    });
   };
 
   if (!user) {
@@ -271,6 +257,12 @@ export default function Cart() {
           <div className="py-24 text-center">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-4 border-emerald-600 border-t-transparent"></div>
             <p className="mt-3 text-sm text-muted-foreground font-medium">Memuat isi keranjang...</p>
+          </div>
+        ) : cartError ? (
+          <div className="py-16 text-center bg-card border border-rose-500/30 rounded-2xl p-8 max-w-xl mx-auto">
+            <h2 className="font-bold text-foreground">Keranjang tidak tersedia</h2>
+            <p className="text-sm text-muted-foreground mt-2">{cartError}</p>
+            <Button onClick={fetchCart} className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white">Coba Lagi</Button>
           </div>
         ) : cartItems.length === 0 ? (
           /* Empty Cart State */
@@ -388,12 +380,12 @@ export default function Cart() {
                         )}
 
                         <div className="text-xs text-muted-foreground font-medium">
-                          Harga Satuan: <span className="text-foreground font-semibold">{formatRupiah(item.price)}</span>
+                          Harga Satuan: <span className="text-foreground font-semibold">{item.price == null ? "Harga belum tersedia" : formatRupiah(item.price)}</span>
                         </div>
 
                         {/* Mobile view subtotal */}
                         <div className="sm:hidden pt-2 font-black text-emerald-700 dark:text-emerald-400 text-sm">
-                          Subtotal: {formatRupiah(item.price * item.quantity)}
+                          Subtotal: {item.price == null ? "Harga belum tersedia" : formatRupiah(item.price * item.quantity)}
                         </div>
                       </div>
 

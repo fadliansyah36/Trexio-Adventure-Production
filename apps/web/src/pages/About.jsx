@@ -1,16 +1,9 @@
-import { Users, MapTrifold, ShieldCheck, Trophy, Sparkle, Heart } from "@phosphor-icons/react";
+import { ShieldCheck, Sparkle, Heart } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import SEO from "@/components/site/SEO";
 import { TrexioLogo } from "@/components/site/TrexioLogo";
 
 export default function About() {
-  const stats = [
-    { label: "Penjelajah Aktif", value: "15,000+", icon: Users },
-    { label: "Destinasi Indonesia", value: "180+", icon: MapTrifold },
-    { label: "Organizer Terverifikasi", value: "450+", icon: ShieldCheck },
-    { label: "Trip Sukses", value: "8,200+", icon: Trophy },
-  ];
-
   const values = [
     {
       title: "Transparansi Sepenuhnya",
@@ -51,19 +44,10 @@ export default function About() {
         </div>
       </div>
 
-      {/* Stats Section */}
+      {/* Public metrics are intentionally omitted until sourced from the API. */}
       <div className="trx-container -mt-10">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-card border border-border rounded-2xl p-6 shadow-md">
-          {stats.map((s, idx) => {
-            const Icon = s.icon;
-            return (
-              <div key={idx} className="text-center p-3">
-                <Icon size={28} className="mx-auto text-emerald-500 mb-2" />
-                <div className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">{s.value}</div>
-                <div className="text-xs text-muted-foreground mt-1 font-medium">{s.label}</div>
-              </div>
-            );
-          })}
+        <div className="bg-card border border-border rounded-2xl p-6 shadow-md text-center">
+          <p className="text-sm text-muted-foreground">Statistik operasional akan ditampilkan setelah tersedia dari database TREXIO.</p>
         </div>
       </div>
 

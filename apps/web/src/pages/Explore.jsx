@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, formatRupiah } from "@/lib/api";
+import marketplaceService from "@/services/marketplaceService";
 import TripCard from "@/components/site/TripCard";
 import SEO from "@/components/site/SEO";
 import SearchBarWithAutocomplete from "@/components/site/SearchBarWithAutocomplete";
@@ -49,6 +50,7 @@ export default function Explore() {
   const [trips, setTrips] = useState([]);
   const [searchMeta, setSearchMeta] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const q = params.get("q") || "";
   const category = params.get("category") || "";
@@ -70,6 +72,7 @@ export default function Explore() {
 
   useEffect(() => {
     setLoading(true);
+    setLoadError(false);
     const query = { smart: "true" };
     if (q) query.q = q;
     if (category) query.category = category;
@@ -79,33 +82,25 @@ export default function Explore() {
     if (minPrice > 0) query.min_price = minPrice;
     if (maxPrice < 10000000) query.max_price = maxPrice;
 
-    api.get("/search/smart", { params: query })
-      .then((r) => {
-        if (r.data && Array.isArray(r.data.results)) {
-          setTrips(r.data.results);
-          setSearchMeta({
-            isZeroResultRecovery: r.data.is_zero_result_recovery,
-            originalQuery: r.data.original_query,
-            correctedQuery: r.data.corrected_query,
-            intent: r.data.extracted_intent,
-            searchTips: r.data.search_tips,
-          });
-        } else if (Array.isArray(r.data)) {
-          setTrips(r.data);
-          setSearchMeta(null);
-        } else {
-          setTrips([]);
-          setSearchMeta(null);
-        }
+    marketplaceService.listTrips({
+      q,
+      category,
+      region,
+      difficulty,
+      sort,
+      min_price: minPrice > 0 ? minPrice : undefined,
+      max_price: maxPrice < 10000000 ? maxPrice : undefined,
+      limit: 50,
+      page: 1,
+    })
+      .then((result) => {
+        setTrips(result.items);
+        setSearchMeta({ total: result.total, page: result.page, limit: result.limit });
       })
       .catch(() => {
-        // Fallback to basic endpoint if smart search fails
-        api.get("/trips", { params: query })
-          .then((res) => {
-            setTrips(Array.isArray(res.data) ? res.data : []);
-            setSearchMeta(null);
-          })
-          .catch(() => setTrips([]));
+        setTrips([]);
+        setSearchMeta(null);
+        setLoadError(true);
       })
       .finally(() => setLoading(false));
   }, [q, category, region, difficulty, sort, minPrice, maxPrice]);
@@ -478,6 +473,11 @@ export default function Explore() {
               <p className="mt-3 text-xs text-muted-foreground font-medium">
                 Pencarian pintar AI sedang memuat hasil...
               </p>
+            </div>
+          ) : loadError ? (
+            <div className="mt-8 border border-amber-300 rounded-2xl p-10 text-center bg-card">
+              <div className="text-lg font-bold">Pencarian tidak dapat dimuat</div>
+              <p className="text-xs text-muted-foreground mt-1">Layanan marketplace sedang tidak tersedia. Silakan coba kembali.</p>
             </div>
           ) : trips.length === 0 ? (
             <div className="mt-8 border border-dashed border-border rounded-2xl p-12 text-center bg-card">

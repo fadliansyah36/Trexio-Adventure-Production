@@ -5,8 +5,7 @@
  * Guide/Basecamp Verification, Emergency Assistance, and Marketplace Integration.
  */
 
-const fs = require('fs');
-const path = require('path');
+const { loadCollection, loadSingleton, saveDocument, saveSingleton } = require('./aiPostgresPersistence');
 const https = require('https');
 const http = require('http');
 const { v4: uuidv4 } = require('uuid');
@@ -15,13 +14,6 @@ const aiUsageService = require('./ai-usage.service');
 const aiEventService = require('./ai-event.service');
 const aiFeatureFlagsService = require('./ai-feature-flags.service');
 const { AI_FEATURE_FLAGS } = require('../types');
-
-// Data File Paths
-const DATA_DIR = path.join(__dirname, '..', '..', '..', 'data');
-const DB_TRAIL_STATUSES_FILE = path.join(DATA_DIR, 'db_trail_statuses.json');
-const DB_OFFICIAL_ALERTS_FILE = path.join(DATA_DIR, 'db_official_alerts.json');
-const DB_USER_CHECKLISTS_FILE = path.join(DATA_DIR, 'db_user_checklists.json');
-const DB_SAFETY_CONFIG_FILE = path.join(DATA_DIR, 'db_ai_safety_config.json');
 
 // Mountain & Destination Coordinate Registry for Weather API
 const DESTINATION_COORDINATES = {
@@ -56,173 +48,41 @@ class AIAdventureIntelligenceService {
       last_updated: new Date().toISOString(),
     };
 
-    this.initDataStores();
+    this.ready = this.initDataStores();
   }
 
   /**
    * Initializes or loads persisted JSON data stores.
    */
-  initDataStores() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-
-    // 1. Trail Statuses Store
-    if (fs.existsSync(DB_TRAIL_STATUSES_FILE)) {
-      try {
-        this.trailStatuses = JSON.parse(fs.readFileSync(DB_TRAIL_STATUSES_FILE, 'utf8'));
-      } catch (e) {
-        console.error('[SafetyService] Error parsing trail statuses:', e.message);
-      }
-    } else {
-      this.trailStatuses = [
-        {
-          id: 'status_gede_cibodas',
-          destination_id: 'dest_gede',
-          mountain_name: 'Gunung Gede Pangrango',
-          trail_name: 'Jalur Cibodas',
-          status: 'OPEN', // OPEN, CLOSED, RESTRICTED, UNKNOWN
-          condition_notes: 'Jalur Cibodas buka normal. Wajib membawa jas hujan & pakaian hangat.',
-          source: 'Balai Besar TNGGP Official',
-          source_reference: 'Pengumuman TNGGP No. PG.12/T.11/TU/08/2026',
-          verified_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-          expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-        },
-        {
-          id: 'status_gede_gunungputri',
-          destination_id: 'dest_gede',
-          mountain_name: 'Gunung Gede Pangrango',
-          trail_name: 'Jalur Gunung Putri',
-          status: 'OPEN',
-          condition_notes: 'Jalur Gunung Putri beroperasi dengan sistem kuota online SIMAKSI.',
-          source: 'Balai Besar TNGGP Official',
-          source_reference: 'Pengumuman TNGGP No. PG.12/T.11/TU/08/2026',
-          verified_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-          expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-        },
-        {
-          id: 'status_bromo',
-          destination_id: 'dest_bromo',
-          mountain_name: 'Gunung Bromo',
-          trail_name: 'Kawasan Kaldera Bromo',
-          status: 'RESTRICTED',
-          condition_notes: 'Radius 1 KM dari Kawah Bromo DILARANG dikunjungi sesuai imbauan PVMBG. Lautan Pasir & Penanjakan Buka Normal.',
-          source: 'PVMBG & BB TNBTS Official',
-          source_reference: 'Imbauan Waspada PVMBG Level II',
-          verified_at: new Date(Date.now() - 1000 * 60 * 60 * 4).toISOString(),
-          expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString(),
-        },
-        {
-          id: 'status_rinjani_sembalun',
-          destination_id: 'dest_rinjani',
-          mountain_name: 'Gunung Rinjani',
-          trail_name: 'Jalur Sembalun',
-          status: 'OPEN',
-          condition_notes: 'Jalur Sembalun & Senaru Buka. Kuota e-Rinjani wajib dipesan via platform e-Rinjani.',
-          source: 'Balai TN Rinjani (TNGR)',
-          source_reference: 'TNGR Announcement e-Rinjani 2026',
-          verified_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-          expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-        },
-        {
-          id: 'status_prau_patakbanteng',
-          destination_id: 'dest_prau',
-          mountain_name: 'Gunung Prau',
-          trail_name: 'Jalur Patak Banteng',
-          status: 'OPEN',
-          condition_notes: 'Jalur Patak Banteng, Kalilembu & Dieng Buka. Registrasi SIMAKSI langsung di basecamp.',
-          source: 'FKP3 (Forum Komunikasi Basecamp Prau)',
-          source_reference: 'SOP Pendakian Prau 2026',
-          verified_at: new Date(Date.now() - 1000 * 60 * 60 * 1).toISOString(),
-          expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-        },
-      ];
-      this.saveTrailStatuses();
-    }
-
-    // 2. Official Safety Alerts Store
-    if (fs.existsSync(DB_OFFICIAL_ALERTS_FILE)) {
-      try {
-        this.officialAlerts = JSON.parse(fs.readFileSync(DB_OFFICIAL_ALERTS_FILE, 'utf8'));
-      } catch (e) {
-        console.error('[SafetyService] Error parsing official alerts:', e.message);
-      }
-    } else {
-      this.officialAlerts = [
-        {
-          id: 'alert_bmkg_01',
-          title: 'BMKG Weather Alert: Potensi Hujan Lebat di Jalur Pendakian Jawa Tengah',
-          message: 'BMKG merilis peringatan dini cuaca ekstrem. Pendaki Gunung Prau, Sumbing, dan Merbabu diimbau menyiapkan perlengkapan jas hujan air-tight dan tidak berlindung di bawah pohon rawan tumbang.',
-          severity: 'CAUTION', // INFO, CAUTION, WARNING, CRITICAL
-          destination_ids: ['dest_prau'],
-          source: 'BMKG Stasiun Meteorologi',
-          created_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
-          is_active: true,
-        },
-        {
-          id: 'alert_tnggp_01',
-          title: 'Himbauan Zero Waste & Cek Kesehatan Wajib TNGGP',
-          message: 'Seluruh pendaki Gunung Gede Pangrango WAJIB membawa kembali sampah plastik. Pemeriksaan P3K dan surat sehat berlaku ketat di Pos Cibodas & Gunung Putri.',
-          severity: 'INFO',
-          destination_ids: ['dest_gede'],
-          source: 'Balai Besar TNGGP',
-          created_at: new Date(Date.now() - 1000 * 60 * 60 * 12).toISOString(),
-          is_active: true,
-        },
-      ];
-      this.saveOfficialAlerts();
-    }
-
-    // 3. User Checklists Store
-    if (fs.existsSync(DB_USER_CHECKLISTS_FILE)) {
-      try {
-        this.userChecklists = JSON.parse(fs.readFileSync(DB_USER_CHECKLISTS_FILE, 'utf8'));
-      } catch (e) {
-        console.error('[SafetyService] Error parsing user checklists:', e.message);
-      }
-    }
-
-    // 4. Safety Config Store
-    if (fs.existsSync(DB_SAFETY_CONFIG_FILE)) {
-      try {
-        this.safetyConfig = { ...this.safetyConfig, ...JSON.parse(fs.readFileSync(DB_SAFETY_CONFIG_FILE, 'utf8')) };
-      } catch (e) {
-        console.error('[SafetyService] Error parsing safety config:', e.message);
-      }
-    }
-  }
-
-  saveTrailStatuses() {
+  async initDataStores() {
     try {
-      fs.writeFileSync(DB_TRAIL_STATUSES_FILE, JSON.stringify(this.trailStatuses, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[SafetyService] Failed to save trail statuses:', e.message);
+      this.trailStatuses = await loadCollection('ai_trail_statuses');
+      this.officialAlerts = await loadCollection('ai_official_alerts');
+      this.userChecklists = await loadCollection('ai_user_checklists');
+      const config = await loadSingleton('ai_safety_config');
+      if (config?.config) this.safetyConfig = { ...this.safetyConfig, ...config.config };
+    } catch (err) {
+      console.error('[SafetyService] Failed to load PostgreSQL state:', err.message);
+      throw err;
     }
   }
 
-  saveOfficialAlerts() {
-    try {
-      fs.writeFileSync(DB_OFFICIAL_ALERTS_FILE, JSON.stringify(this.officialAlerts, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[SafetyService] Failed to save official alerts:', e.message);
-    }
+  async saveTrailStatuses() {
+    await Promise.all(this.trailStatuses.map((entry) => saveDocument('ai_trail_statuses', entry)));
   }
 
-  saveUserChecklists() {
-    try {
-      fs.writeFileSync(DB_USER_CHECKLISTS_FILE, JSON.stringify(this.userChecklists, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[SafetyService] Failed to save user checklists:', e.message);
-    }
+  async saveOfficialAlerts() {
+    await Promise.all(this.officialAlerts.map((entry) => saveDocument('ai_official_alerts', entry)));
   }
 
-  saveSafetyConfig() {
-    try {
-      fs.writeFileSync(DB_SAFETY_CONFIG_FILE, JSON.stringify(this.safetyConfig, null, 2), 'utf8');
-    } catch (e) {
-      console.error('[SafetyService] Failed to save safety config:', e.message);
-    }
+  async saveUserChecklists() {
+    await Promise.all(this.userChecklists.map((entry) => saveDocument('ai_user_checklists', entry)));
   }
+
+  async saveSafetyConfig() {
+    await saveSingleton('ai_safety_config', { config: this.safetyConfig });
+  }
+
 
   // ==========================================
   // REAL WEATHER INTELLIGENCE ENGINE
@@ -250,8 +110,15 @@ class AIAdventureIntelligenceService {
     }
 
     if (!destEntry) {
-      // Default to Gunung Prau if unknown
-      destEntry = { id: 'dest_prau', ...DESTINATION_COORDINATES['dest_prau'] };
+      return {
+        is_available: false,
+        status: 'UNAVAILABLE',
+        destination_id: null,
+        destination_name: destinationIdOrName || null,
+        error: 'Koordinat destinasi belum tersedia pada referensi yang tervalidasi.',
+        source: 'Destination coordinate registry',
+        retrieved_at: new Date().toISOString(),
+      };
     }
 
     const cacheKey = destEntry.id;
@@ -293,8 +160,12 @@ class AIAdventureIntelligenceService {
       });
 
       const current = liveData.current || {};
-      const weatherCode = current.weather_code || 0;
-      const weatherDesc = this.mapWeatherCodeToIndonesian(weatherCode);
+      const weatherCode = Number.isFinite(current.weather_code) ? current.weather_code : null;
+      const weatherDesc = weatherCode === null
+        ? { condition: 'Data cuaca belum tersedia', icon: null }
+        : this.mapWeatherCodeToIndonesian(weatherCode);
+      const precipitationValue = current.precipitation ?? current.rain;
+      const hasSafetyInputs = Number.isFinite(current.wind_speed_10m) && Number.isFinite(precipitationValue);
 
       const weatherResult = {
         is_available: true,
@@ -305,20 +176,22 @@ class AIAdventureIntelligenceService {
         province: destEntry.province,
         coordinates: { lat: destEntry.lat, lng: destEntry.lng },
         current: {
-          temperature_celsius: Math.round(current.temperature_2m ?? 18),
-          humidity_percent: Math.round(current.relative_humidity_2m ?? 80),
-          wind_speed_kmh: Math.round(current.wind_speed_10m ?? 12),
-          precipitation_mm: Number(current.precipitation ?? current.rain ?? 0),
+          temperature_celsius: Number.isFinite(current.temperature_2m) ? Math.round(current.temperature_2m) : null,
+          humidity_percent: Number.isFinite(current.relative_humidity_2m) ? Math.round(current.relative_humidity_2m) : null,
+          wind_speed_kmh: Number.isFinite(current.wind_speed_10m) ? Math.round(current.wind_speed_10m) : null,
+          precipitation_mm: Number.isFinite(precipitationValue) ? Number(precipitationValue) : null,
           condition: weatherDesc.condition,
           icon: weatherDesc.icon,
-          is_safe_for_hiking: (current.wind_speed_10m || 0) < 35 && (current.precipitation || 0) < 20,
+          is_safe_for_hiking: hasSafetyInputs
+            ? current.wind_speed_10m < 35 && precipitationValue < 20
+            : null,
         },
         forecast: (liveData.hourly?.time || []).slice(0, 24).filter((_, i) => i % 6 === 0).map((t, idx) => ({
           time: t,
-          temperature_celsius: Math.round(liveData.hourly.temperature_2m[idx * 6] || 16),
-          pop_percent: Math.round(liveData.hourly.precipitation_probability[idx * 6] || 20),
-          rain_mm: Number(liveData.hourly.rain[idx * 6] || 0),
-          wind_kmh: Math.round(liveData.hourly.wind_speed_10m[idx * 6] || 10),
+          temperature_celsius: Number.isFinite(liveData.hourly.temperature_2m[idx * 6]) ? Math.round(liveData.hourly.temperature_2m[idx * 6]) : null,
+          pop_percent: Number.isFinite(liveData.hourly.precipitation_probability[idx * 6]) ? Math.round(liveData.hourly.precipitation_probability[idx * 6]) : null,
+          rain_mm: Number.isFinite(liveData.hourly.rain[idx * 6]) ? Number(liveData.hourly.rain[idx * 6]) : null,
+          wind_kmh: Number.isFinite(liveData.hourly.wind_speed_10m[idx * 6]) ? Math.round(liveData.hourly.wind_speed_10m[idx * 6]) : null,
         })),
         source: 'Open-Meteo High-Resolution Weather Model (Asia/Jakarta)',
         retrieved_at: new Date().toISOString(),
@@ -653,7 +526,7 @@ class AIAdventureIntelligenceService {
       this.userChecklists.push(payload);
     }
 
-    this.saveUserChecklists();
+    void this.saveUserChecklists();
     return payload;
   }
 
@@ -792,7 +665,7 @@ class AIAdventureIntelligenceService {
       target.verified_at = new Date().toISOString();
     }
 
-    this.saveTrailStatuses();
+    void this.saveTrailStatuses();
     return target;
   }
 
@@ -809,13 +682,13 @@ class AIAdventureIntelligenceService {
     };
 
     this.officialAlerts.unshift(alert);
-    this.saveOfficialAlerts();
+    void this.saveOfficialAlerts();
     return alert;
   }
 
   deleteOfficialAlert(id) {
     this.officialAlerts = this.officialAlerts.filter((a) => a.id !== id);
-    this.saveOfficialAlerts();
+    void this.saveOfficialAlerts();
     return true;
   }
 }

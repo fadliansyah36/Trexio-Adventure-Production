@@ -5,8 +5,7 @@
  * Multi-Category Search, AI Trip Discovery, Zero-Result Recovery, and Search Analytics.
  */
 
-const fs = require('fs');
-const path = require('path');
+const { loadSingleton, saveSingleton } = require('./aiPostgresPersistence');
 const aiOrchestratorService = require('./ai-orchestrator.service');
 const aiRecommendationEngineService = require('./ai-recommendation-engine.service');
 const aiDataService = require('./ai-data.service');
@@ -14,9 +13,6 @@ const aiEventService = require('./ai-event.service');
 const aiSecurityService = require('./ai-security.service');
 const aiFeatureFlagsService = require('./ai-feature-flags.service');
 const { AI_FEATURE_FLAGS, AI_EVENT_TYPES } = require('../types');
-
-const DATA_DIR = path.join(__dirname, '..', '..', '..', 'data');
-const SEARCH_CONFIG_FILE = path.join(DATA_DIR, 'db_ai_search_config.json');
 
 const DEFAULT_SEARCH_CONFIG = {
   weights: {
@@ -58,56 +54,28 @@ const KNOWN_MOUNTAIN_DICTIONARY = [
 class AISmartSearchService {
   constructor() {
     this.config = { ...DEFAULT_SEARCH_CONFIG };
-    this.loadConfig();
+    this.ready = this.loadFromPostgres();
   }
 
-  ensureDataDir() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-  }
-
-  loadConfig() {
+  async loadFromPostgres() {
     try {
-      this.ensureDataDir();
-      if (fs.existsSync(SEARCH_CONFIG_FILE)) {
-        const raw = fs.readFileSync(SEARCH_CONFIG_FILE, 'utf8');
-        const loaded = JSON.parse(raw);
-        if (loaded && typeof loaded === 'object') {
-          this.config = {
-            weights: { ...DEFAULT_SEARCH_CONFIG.weights, ...loaded.weights },
-            enable_semantic_search: loaded.enable_semantic_search ?? true,
-            enable_typo_tolerance: loaded.enable_typo_tolerance ?? true,
-            enable_autocomplete: loaded.enable_autocomplete ?? true,
-            enable_personalization: loaded.enable_personalization ?? true,
-            enable_zero_result_recovery: loaded.enable_zero_result_recovery ?? true,
-            max_results: loaded.max_results || 50,
-            last_updated: loaded.last_updated || new Date().toISOString(),
-            updated_by: loaded.updated_by || 'system',
-          };
-        }
-      } else {
-        this.saveConfig();
-      }
+      const loaded = await loadSingleton('ai_search_config');
+      if (loaded?.config) this.config = { ...this.config, ...loaded.config };
     } catch (err) {
-      console.error('[AISmartSearchService] Load config error:', err.message);
+      console.error('[AI PostgreSQL persistence] Failed to load ai_search_config:', err.message);
     }
   }
 
-  saveConfig() {
-    try {
-      this.ensureDataDir();
-      fs.writeFileSync(SEARCH_CONFIG_FILE, JSON.stringify(this.config, null, 2), 'utf8');
-    } catch (err) {
-      console.error('[AISmartSearchService] Save config error:', err.message);
-    }
+  async persistToPostgres() {
+    await saveSingleton('ai_search_config', { config: this.config });
   }
+
 
   getConfig() {
     return JSON.parse(JSON.stringify(this.config));
   }
 
-  updateConfig(updatedConfig, userEmail = 'admin@trexio.id') {
+  updateConfig(updatedConfig, userEmail = 'system') {
     if (updatedConfig.weights) {
       this.config.weights = { ...this.config.weights, ...updatedConfig.weights };
     }
@@ -131,8 +99,8 @@ class AISmartSearchService {
     }
     this.config.last_updated = new Date().toISOString();
     this.config.updated_by = userEmail;
-    this.saveConfig();
-    return this.getConfig();
+    void this.persistToPostgres();
+return this.getConfig();
   }
 
   /**
@@ -397,6 +365,17 @@ Ekstrak Parameter JSON:
     const trips = dbStores.trips || [];
     const rentals = dbStores.rentals || [];
     const vendors = dbStores.vendors || [];
+    const destinations = Array.isArray(dbStores.destinations) && dbStores.destinations.length
+      ? dbStores.destinations
+      : Array.from(trips.reduce((index, trip) => {
+          const name = String(trip.destination || trip.region || '').trim();
+          if (!name) return index;
+          const key = name.toLowerCase();
+          const current = index.get(key) || { name, location: trip.region || trip.destination || null, count: 0 };
+          current.count += 1;
+          index.set(key, current);
+          return index;
+        }, new Map()).values());
     const reviews = dbStores.reviews || [];
     const bookings = dbStores.bookings || [];
 
@@ -555,51 +534,51 @@ Ekstrak Parameter JSON:
         ? item.meeting_points
         : item.meeting_point
         ? [item.meeting_point]
-        : ['Basecamp Resmi / Point Penjemputan'];
+        : [];
 
       const includedList = Array.isArray(item.included) && item.included.length > 0
         ? item.included
         : Array.isArray(item.includes) && item.includes.length > 0
         ? item.includes
-        : ['Tiket Simaksi & Asuransi', 'Guide Terlisensi & Team Ops', 'Tenda & Perlengkapan Camp', 'Makan Fresh Selama Trip'];
+        : [];
 
       const excludedList = Array.isArray(item.excluded) && item.excluded.length > 0
         ? item.excluded
         : Array.isArray(item.excludes) && item.excludes.length > 0
         ? item.excludes
-        : ['Pengeluaran Pribadi', 'Transportasi Menuju Meeting Point'];
+        : [];
 
       return {
         id: item.id,
         type: item.type || 'trip',
         title: item.title || item.name,
         slug: item.slug || item.id,
-        category: item.category || (item.type === 'rental' ? 'Rental Gear' : 'Open Trip'),
-        destination: item.destination || item.region || 'Indonesia',
+        category: item.category || (item.type === 'rental' ? 'Rental Gear' : null),
+        destination: item.destination || item.region || null,
         region: item.region || item.destination,
-        price: Number(item.price || 0),
-        original_price: item.original_price ? Number(item.original_price) : Math.round(Number(item.price || 0) * 1.25),
-        formatted_price: `Rp ${Number(item.price || 0).toLocaleString('id-ID')}`,
-        difficulty: item.difficulty || 'Pemula',
-        duration: item.duration || (item.duration_days ? `${item.duration_days}H${item.duration_days - 1}M` : '2D1N'),
-        rating: item.meta?.rating || item.rating || 4.9,
-        review_count: item.meta?.review_count || item.total_reviews || 12,
-        seats_left: item.available_slots ?? item.seats_left ?? item.available_quota ?? 8,
-        quota: item.quota || item.max_quota || 15,
-        available_quota: item.available_slots ?? item.seats_left ?? item.available_quota ?? 8,
+        price: item.price === undefined || item.price === null ? null : Number(item.price),
+        original_price: item.original_price === undefined || item.original_price === null ? null : Number(item.original_price),
+        formatted_price: item.price === undefined || item.price === null ? null : `Rp ${Number(item.price).toLocaleString('id-ID')}`,
+        difficulty: item.difficulty || null,
+        duration: item.duration || (item.duration_days ? `${item.duration_days}H${item.duration_days - 1}M` : null),
+        rating: item.meta?.rating ?? item.rating ?? null,
+        review_count: item.meta?.review_count ?? item.total_reviews ?? null,
+        seats_left: item.available_slots ?? item.seats_left ?? item.available_quota ?? null,
+        quota: item.quota ?? item.max_quota ?? null,
+        available_quota: item.available_slots ?? item.seats_left ?? item.available_quota ?? null,
         cover_image: item.cover_image || item.image,
-        gallery: Array.isArray(item.gallery) && item.gallery.length > 0 ? item.gallery : [item.cover_image || item.image],
+        gallery: Array.isArray(item.gallery) && item.gallery.length > 0 ? item.gallery : (item.cover_image || item.image ? [item.cover_image || item.image] : []),
         description: item.description || '',
         itinerary: Array.isArray(item.itinerary) ? item.itinerary : [],
         included: includedList,
         excluded: excludedList,
         meeting_points: meetingPoints,
         meeting_point: meetingPoints[0],
-        simaksi_included: item.simaksi_included ?? true,
-        vendor_id: item.vendor_id || (vendor ? vendor.id : 'vendor_default'),
-        vendor_name: vendor ? (vendor.brand_name || vendor.name) : (item.vendor_name || item.organizer || 'Official TREXIO Partner'),
-        vendor_verified: vendor ? vendor.status === 'active' || vendor.is_verified || vendor.status === 'verified' : true,
-        badges: item.badges || ['Terverifikasi', 'Penjamin Kuota'],
+        simaksi_included: item.simaksi_included ?? null,
+        vendor_id: item.vendor_id || vendor?.id || null,
+        vendor_name: vendor?.brand_name || vendor?.name || item.vendor_name || item.organizer || null,
+        vendor_verified: vendor ? vendor.status === 'active' || vendor.is_verified || vendor.status === 'verified' : null,
+        badges: Array.isArray(item.badges) ? item.badges : [],
         departure_dates: item.departure_dates || [],
         search_score: item.search_score,
         is_alternative: Boolean(item.is_alternative),
@@ -679,7 +658,7 @@ Ekstrak Parameter JSON:
         id: r.id,
         type: 'rental',
         title: r.name,
-        destination: r.pickup_locations ? r.pickup_locations.join(', ') : 'Basecamp',
+        destination: Array.isArray(r.pickup_locations) ? r.pickup_locations.join(', ') : null,
         price: Number(r.price_per_day),
         formatted_price: `Rp ${Number(r.price_per_day).toLocaleString('id-ID')} / hari`,
         cover_image: r.cover_image,
@@ -699,24 +678,24 @@ Ekstrak Parameter JSON:
         type: 'vendor',
         title: v.brand_name || v.name,
         handle: v.handle || v.id,
-        destination: v.city || 'Verified Vendor',
+        destination: v.city || null,
         avatar: v.avatar,
-        badge: 'Vendor Verified',
+        badge: v.status === 'active' || v.is_verified || v.status === 'verified' ? 'Vendor Verified' : null,
       }));
 
-    // Matching Destinations & Mountains
-    const defaultDests = [
-      { name: 'Gunung Rinjani', location: 'Lombok, NTB', count: '12 Trip' },
-      { name: 'Gunung Prau', location: 'Dieng, Jawa Tengah', count: '18 Trip' },
-      { name: 'Labuan Bajo', location: 'Nusa Tenggara Timur', count: '8 Trip' },
-      { name: 'Gunung Bromo', location: 'Probolinggo, Jatim', count: '15 Trip' },
-      { name: 'Gunung Papandayan', location: 'Garut, Jawa Barat', count: '6 Trip' },
-      { name: 'Gunung Gede', location: 'Cianjur, Jawa Barat', count: '10 Trip' },
-      { name: 'Gunung Merbabu', location: 'Boyolali, Jawa Tengah', count: '14 Trip' },
-    ];
-    const matchingDests = defaultDests.filter((d) =>
-      d.name.toLowerCase().includes(q) || d.location.toLowerCase().includes(q)
-    );
+    // Destinations come only from the database-backed destination collection.
+    const matchingDests = destinations
+      .filter((destination) => {
+        const name = String(destination.name || destination.title || '').toLowerCase();
+        const location = String(destination.location || destination.region || '').toLowerCase();
+        return name.includes(q) || location.includes(q);
+      })
+      .slice(0, 6)
+      .map((destination) => ({
+        id: destination.id || destination.slug,
+        name: destination.name || destination.title,
+        location: destination.location || destination.region || null,
+      }));
 
     return {
       query: rawQ,
@@ -725,13 +704,7 @@ Ekstrak Parameter JSON:
       rentals: matchingRentals,
       vendors: matchingVendors,
       destinations: matchingDests,
-      popular: [
-        'Gunung Prau Dieng',
-        'Open Trip Rinjani',
-        'Sewa Tenda Dome 4P',
-        'Guide Gunung APGI',
-        'Gunung Bromo Sunrise',
-      ],
+      popular: [],
     };
   }
 

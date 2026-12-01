@@ -131,43 +131,11 @@ export default function Navbar() {
           setPartnerConversations(commRes.conversations || []);
         }
       } else {
-        // Guest mode default Trexio News & Community announcements
-        const guestNotifs = [
-          {
-            id: "guest_notif_1",
-            title: "Trexio News: Update Kuota SIMAKSI Gede Pangrango & Rinjani",
-            message: "Balai Taman Nasional resmi merilis kuota online pendakian musim ini. Simak SOP pendaftaran & syarat kesehatan terbaru.",
-            type: "news",
-            category: "news",
-            link: "/community",
-            read: false,
-            created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-          },
-          {
-            id: "guest_notif_2",
-            title: "Trexio News: Imbauan Weather Alert & Zero Waste SOP",
-            message: "BMKG merilis prakiraan cuaca ekstrim di wilayah jalur pendakian Jawa Tengah. Wajib membawa trash bag & raincoat standar.",
-            type: "news",
-            category: "news",
-            link: "/community",
-            read: false,
-            created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
-          },
-          {
-            id: "guest_notif_3",
-            title: "Trexio Community: Diskusi Forum & Share Cost Pendaki",
-            message: "Lihat ribuan kawan pendaki yang berbagi pengalaman, review alat outdoor, dan grup open trip di Trexio Community.",
-            type: "community",
-            category: "community",
-            link: "/community",
-            read: false,
-            created_at: new Date(Date.now() - 1000 * 60 * 300).toISOString(),
-          },
-        ];
-        setNotifs(guestNotifs);
-        setUnreadCount(2);
-        setUnreadNews(2);
-        setUnreadCommunity(1);
+        // Guest users have no account notification records.
+        setNotifs([]);
+        setUnreadCount(0);
+        setUnreadNews(0);
+        setUnreadCommunity(0);
         setUnreadBooking(0);
         setUnreadChatCount(0);
         setPartnerConversations([]);

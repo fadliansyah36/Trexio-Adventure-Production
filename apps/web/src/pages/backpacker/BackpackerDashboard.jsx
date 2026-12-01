@@ -258,24 +258,34 @@ export default function BackpackerDashboard() {
   const handleToggleLocationConsent = async (jId, consentBool) => {
     try {
       await backpackerService.toggleLocationConsent(jId, consentBool);
-      setLocationConsentActive(consentBool);
       if (consentBool) {
-        toast.success("Izin Berbagi Lokasi Presisi (Live GPS) DIAKTIFKAN");
-        // Update mock location update
+        if (!navigator.geolocation) throw new Error("Perangkat ini tidak menyediakan layanan geolokasi.");
+        const position = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0,
+          });
+        });
         await backpackerService.updateLocation(jId, {
-          lat: -8.375 + Math.random() * 0.02,
-          lng: 116.42 + Math.random() * 0.02,
-          location_name: "Basecamp / Jalur Pendakian Active"
-        }).catch(() => null);
-
-        const locsRes = await backpackerService.getJourneyLocations(jId).catch(() => ({ data: [] }));
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        });
+        const locsRes = await backpackerService.getJourneyLocations(jId);
         setParticipantLocations(locsRes.data || []);
+        setLocationConsentActive(true);
+        toast.success("Lokasi perangkat berhasil dibagikan.");
       } else {
-        toast.info("Izin Berbagi Lokasi MATI. Data lokasi Anda telah DIBERSIHKAN dari server.");
+        setLocationConsentActive(false);
         setParticipantLocations([]);
+        toast.info("Izin berbagi lokasi dinonaktifkan.");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Gagal mengubah izin lokasi");
+      if (consentBool) {
+        await backpackerService.toggleLocationConsent(jId, false).catch(() => null);
+        setLocationConsentActive(false);
+      }
+      toast.error(err.response?.data?.message || err.message || "Lokasi perangkat tidak tersedia; berbagi lokasi dibatalkan.");
     }
   };
 

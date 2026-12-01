@@ -108,18 +108,11 @@ export default function AnalyticsDashboard({
     if (serverAnalytics?.categoryData && serverAnalytics.categoryData.length > 0) {
       return serverAnalytics.categoryData;
     }
-    return [
-      { name: "Open Trip", value: summary.totalBookings > 0 ? 100 : 0 },
-    ];
+    return [];
   }, [serverAnalytics, summary]);
 
   // Conversion Funnel Data
-  const funnelData = [
-    { stage: "Halaman Produk", count: summary.totalViews, pct: summary.totalViews > 0 ? "100%" : "0%" },
-    { stage: "Intent / Checkout", count: Math.round(summary.totalViews * 0.228), pct: summary.totalViews > 0 ? "22.8%" : "0%" },
-    { stage: "Pembayaran Verifikasi", count: summary.totalBookings, pct: summary.totalViews > 0 ? `${summary.avgConversion}%` : "0%" },
-    { stage: "Trip Selesai", count: summary.totalBookings, pct: summary.totalViews > 0 ? `${summary.avgConversion}%` : "0%" },
-  ];
+  const funnelData = Array.isArray(serverAnalytics?.funnelData) ? serverAnalytics.funnelData : [];
 
   const exportCSV = () => {
     const headers = "Periode,Page Views,Bookings,Conversion Rate (%),Revenue (Rp)\n";

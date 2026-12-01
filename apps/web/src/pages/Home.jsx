@@ -6,6 +6,7 @@ import SearchBarWithAutocomplete from "@/components/site/SearchBarWithAutocomple
 import { TrexioLogo } from "@/components/site/TrexioLogo";
 import SEO from "@/components/site/SEO";
 import { generateOrganizationSchema } from "@/services/seoService";
+import marketplaceService from "@/services/marketplaceService";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import ProductCard from "@/components/site/ProductCard";
@@ -115,12 +116,18 @@ function StandardProductCard({ item, type = "trip", onWishlistToggle }) {
       <div>
         {/* Cover Image & Badges */}
         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-          <img
-            src={item.cover_image || item.image || "https://images.pexels.com/photos/38262907/pexels-photo-38262907.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"}
-            alt={item.title || item.name}
-            loading="lazy"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-          />
+          {item.cover_image || item.image ? (
+            <img
+              src={item.cover_image || item.image}
+              alt={item.title || item.name}
+              loading="lazy"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-muted-foreground" aria-hidden="true">
+              <Mountains size={36} weight="duotone" />
+            </div>
+          )}
           {item.badge && (
             <span className="absolute top-2.5 left-2.5 bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-xs">
               {item.badge}
@@ -220,6 +227,7 @@ export default function Home() {
   const [homepageConfig, setHomepageConfig] = useState(null);
   const [featured, setFeatured] = useState([]);
   const [loadingFeatured, setLoadingFeatured] = useState(true);
+  const [featuredError, setFeaturedError] = useState(false);
 
   const [sponsoredCampaigns, setSponsoredCampaigns] = useState([]);
   const [loadingSponsored, setLoadingSponsored] = useState(false);
@@ -306,9 +314,10 @@ export default function Home() {
 
     // Featured Trips
     setLoadingFeatured(true);
-    api.get("/trips/featured")
-      .then((r) => setFeatured(Array.isArray(r.data) ? r.data : []))
-      .catch(() => setFeatured([]))
+    setFeaturedError(false);
+    marketplaceService.listFeatured(6)
+      .then((items) => { setFeatured(items); setFeaturedError(false); })
+      .catch(() => { setFeatured([]); setFeaturedError(true); })
       .finally(() => setLoadingFeatured(false));
 
     // Active Sponsored Ad Campaigns
@@ -327,8 +336,8 @@ export default function Home() {
 
     // Popular Open Trips
     setLoadingPopular(true);
-    api.get("/trips?sort=popularity&limit=10")
-      .then((r) => setPopularTrips(Array.isArray(r.data) ? r.data : []))
+    marketplaceService.listTrips({ sort: "popularity", limit: 10 })
+      .then((r) => setPopularTrips(r.items))
       .catch(() => setPopularTrips([]))
       .finally(() => setLoadingPopular(false));
 
@@ -349,6 +358,7 @@ export default function Home() {
           }
           if (Array.isArray(s.best_trips) && s.best_trips.length > 0) {
             setFeatured(s.best_trips);
+            setFeaturedError(false);
           }
           if (Array.isArray(s.popular_open_trips) && s.popular_open_trips.length > 0) {
             setPopularTrips(s.popular_open_trips);
@@ -418,7 +428,7 @@ export default function Home() {
                   booking_status: b.booking_status || "pending_payment",
                   is_paid: isPaid,
                   status: isPaid ? "CONFIRMED" : "AWAITING_PAYMENT",
-                  image: b.cover_image || "https://images.pexels.com/photos/38262907/pexels-photo-38262907.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+                  image: b.cover_image || null,
                 };
               });
               setUpcomingAdventures(mapped);
@@ -444,14 +454,8 @@ export default function Home() {
   // Fetch items whenever selected category changes
   useEffect(() => {
     setLoadingCategoryItems(true);
-    api.get(`/categories/${selectedCategorySlug}`)
-      .then((res) => {
-        if (res.data && Array.isArray(res.data.items)) {
-          setCategoryItems(res.data.items);
-        } else {
-          setCategoryItems([]);
-        }
-      })
+    marketplaceService.listCategory(selectedCategorySlug)
+      .then((res) => setCategoryItems(res.items))
       .catch(() => setCategoryItems([]))
       .finally(() => setLoadingCategoryItems(false));
   }, [selectedCategorySlug]);
@@ -922,6 +926,10 @@ export default function Home() {
 
           {loadingFeatured ? (
             <ProductSkeletonGrid count={4} cols="grid-cols-2 md:grid-cols-2 lg:grid-cols-4" />
+          ) : featuredError ? (
+            <p className="text-sm text-muted-foreground">Data trip unggulan gagal dimuat.</p>
+          ) : featured.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada trip unggulan yang tersedia.</p>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
               {featured.slice(0, 8).map((trip) => (
@@ -993,6 +1001,8 @@ export default function Home() {
 
           {loadingFeatured ? (
             <ProductSkeletonGrid count={3} cols="grid-cols-2 md:grid-cols-2 lg:grid-cols-3" />
+          ) : featuredError ? (
+            <p className="text-sm text-muted-foreground">Data trip unggulan gagal dimuat.</p>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
               {featured.filter((t) => t.category === "Cultural" || t.difficulty === "Pemula").slice(0, 3).map((trip) => (

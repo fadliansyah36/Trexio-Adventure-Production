@@ -11,14 +11,11 @@ const tenants = [
   { id: 'tenant_b', slug: 'beta', owner_user_id: 'owner_b' },
   { id: 'tenant_default', slug: 'default', owner_user_id: 'owner_default' },
 ];
-const defaultTenant = tenants[2];
-
 function decision(user, roles, requestedTenantId) {
   const target = resolveTenantForRequest({
     requestedTenantId,
     user,
     tenants,
-    defaultTenant,
   });
   return { target, access: assertTenantAccess({ user, userRoles: roles, targetTenant: target }) };
 }
@@ -26,14 +23,14 @@ function decision(user, roles, requestedTenantId) {
 // Tenant A may access A.
 {
   const { target, access } = decision({ id: 'user_a', tenant_id: 'tenant_a' }, ['tenant_admin'], 'tenant_a');
-  assert.strictEqual(target.id, 'tenant_a');
+  assert.strictEqual(target?.id, 'tenant_a');
   assert.strictEqual(access.allowed, true);
 }
 
 // Tenant A must not access B even when B is supplied by client input.
 {
   const { target, access } = decision({ id: 'user_a', tenant_id: 'tenant_a' }, ['tenant_admin'], 'tenant_b');
-  assert.strictEqual(target.id, 'tenant_b');
+  assert.strictEqual(target?.id, 'tenant_b');
   assert.strictEqual(access.allowed, false);
   assert.strictEqual(access.reason, 'cross_tenant_access');
 }
@@ -53,7 +50,23 @@ for (const role of ['super_admin', 'admin']) {
   assert.strictEqual(access.reason, 'global_role');
 }
 
-// Missing/unknown tenant input falls back to the authenticated user's tenant.
+// A global role without a requested or assigned tenant does not inherit the default tenant.
+{
+  const { target, access } = decision({ id: 'platform', tenant_id: null }, ['super_admin'], null);
+  assert.strictEqual(target, null);
+  assert.strictEqual(access.allowed, false);
+  assert.strictEqual(access.reason, 'missing_context');
+}
+
+// A tenant-scoped user with no tenant must fail closed; the default tenant is never implicit.
+{
+  const { target, access } = decision({ id: 'orphan_user', tenant_id: null }, ['tenant_user'], null);
+  assert.strictEqual(target, null);
+  assert.strictEqual(access.allowed, false);
+  assert.strictEqual(access.reason, 'missing_context');
+}
+
+// Missing/unknown tenant input resolves only to the authenticated user's tenant.
 {
   const { target, access } = decision({ id: 'user_a', tenant_id: 'tenant_a' }, ['tenant_user'], 'does-not-exist');
   assert.strictEqual(target.id, 'tenant_a');

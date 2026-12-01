@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { api, apiFetch, formatRupiah, formatApiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
-import { getStoredCart, removeCartItem, clearCart, fetchAndSyncCart } from "@/lib/cartStorage";
+import { removeCartItem, clearCart, fetchAndSyncCart } from "@/lib/cartStorage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +41,7 @@ import {
 
 export default function Checkout() {
   const nav = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
 
   const [checkoutItems, setCheckoutItems] = useState([]);
@@ -50,7 +51,7 @@ export default function Checkout() {
   // Contact form
   const [contactName, setContactName] = useState(user?.name || "");
   const [contactEmail, setContactEmail] = useState(user?.email || "");
-  const [contactPhone, setContactPhone] = useState(user?.phone || "08123456789");
+  const [contactPhone, setContactPhone] = useState(user?.phone || "");
   const [notes, setNotes] = useState("");
 
   // Payment channel
@@ -67,48 +68,43 @@ export default function Checkout() {
     if (user) {
       if (!contactName) setContactName(user.name || "");
       if (!contactEmail) setContactEmail(user.email || "");
-      if (!contactPhone) setContactPhone(user.phone || "08123456789");
+      if (!contactPhone) setContactPhone(user.phone || "");
     }
   }, [user]);
 
   useEffect(() => {
-    // Check single pending booking
-    const p = sessionStorage.getItem("trexio_pending_booking");
-    const t = sessionStorage.getItem("trexio_pending_trip");
-    if (p && t) {
-      try {
-        setSingleBookingPayload(JSON.parse(p));
-        setSingleTrip(JSON.parse(t));
-        return;
-      } catch (e) {
-        console.error(e);
-      }
+    const pendingBooking = location.state?.pendingBooking;
+    const pendingTrip = location.state?.pendingTrip;
+    if (pendingBooking && pendingTrip) {
+      setSingleBookingPayload(pendingBooking);
+      setSingleTrip(pendingTrip);
+      return;
     }
 
-    // Check cart checkout items
-    const cCart = sessionStorage.getItem("trexio_checkout_cart");
-    if (cCart) {
-      try {
-        const parsed = JSON.parse(cCart);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setCheckoutItems(parsed);
-          return;
+    let active = true;
+    fetchAndSyncCart()
+      .then((serverItems) => {
+        if (!active) return;
+        const requestedIds = Array.isArray(location.state?.checkoutItemIds)
+          ? new Set(location.state.checkoutItemIds.map(String))
+          : null;
+        const selected = requestedIds
+          ? serverItems.filter((item) => requestedIds.has(String(item.id)))
+          : serverItems;
+        if (selected.length > 0) {
+          setCheckoutItems(selected);
+        } else {
+          toast.info("Belum ada item keranjang yang tersedia dari server.");
+          nav("/cart");
         }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    // Fallback to local stored cart
-    const localCart = getStoredCart();
-    if (localCart && localCart.length > 0) {
-      setCheckoutItems(localCart);
-    } else {
-      // Redirect if no items at all
-      toast.info("Pilih item di keranjang sebelum melakukan checkout");
-      nav("/cart");
-    }
-  }, [nav]);
+      })
+      .catch((err) => {
+        if (!active) return;
+        toast.error(formatApiError(err?.response?.data?.detail) || "Keranjang tidak dapat dimuat dari server.");
+        nav("/cart");
+      });
+    return () => { active = false; };
+  }, [location.state, nav]);
 
   const paymentChannels = [
     {
@@ -313,7 +309,6 @@ export default function Checkout() {
         }
         await fetchAndSyncCart();
 
-        sessionStorage.removeItem("trexio_checkout_cart");
       }
 
       setShowConfirmModal(false);
