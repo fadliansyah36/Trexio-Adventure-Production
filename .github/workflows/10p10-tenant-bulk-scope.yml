@@ -12,6 +12,7 @@ on:
       - 'scripts/verify-real-data-architecture.js'
       - 'package.json'
       - 'package-lock.json'
+      - 'supabase/migrations/**'
       - '.github/workflows/10p10-tenant-bulk-scope.yml'
       - '.github/workflows/09c-standalone-build.yml'
       - '.github/workflows/09e-09f-runtime-pwa.yml'
