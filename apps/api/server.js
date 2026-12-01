@@ -11036,11 +11036,16 @@ app.use('/api/v1', api);
 app.use(['/api', '/api/v1'], (err, req, res, next) => {
   console.error(`[API_ERROR] ${req.method} ${req.originalUrl} ::`, err && err.stack ? err.stack : err);
   if (res.headersSent) return next(err);
-  const status = err && Number.isInteger(err.status) ? err.status : 500;
-  res.status(status).json({
-    detail: 'Terjadi kesalahan internal pada server. Silakan coba lagi nanti.',
-    code: 'INTERNAL_ERROR',
-  });
+
+  const message = String(err?.message || '');
+  const databaseUnavailable = /Supabase PostgreSQL pool is unavailable|Database Pool tidak terkonfigurasi|Supabase PostgreSQL unreachable/i.test(message);
+  const status = err && Number.isInteger(err.status) ? err.status : (databaseUnavailable ? 503 : 500);
+  const code = err?.code || (databaseUnavailable ? 'DATABASE_UNAVAILABLE' : 'INTERNAL_ERROR');
+  const detail = databaseUnavailable
+    ? 'Database Trexio belum tersedia. Permintaan tidak dapat diproses.'
+    : 'Terjadi kesalahan internal pada server. Silakan coba lagi nanti.';
+
+  res.status(status).json({ detail, code });
 });
 
 // Frontend is deployed independently from apps/web. The API runtime does not serve SPA assets.
