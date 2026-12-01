@@ -117,6 +117,11 @@ async function remove(id, options = {}) {
 }
 
 async function replaceAll(payments, options = {}) {
+  // Bulk replacement is destructive: it must never infer platform-wide scope
+  // from legacyRuntime/global flags or from a caller-supplied document payload.
+  if (!options.tenantId) {
+    throw new Error('Payment replaceAll requires explicit tenantId; unscoped replacement is prohibited');
+  }
   const scope = resolveScope(options);
   const p = getPool();
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
