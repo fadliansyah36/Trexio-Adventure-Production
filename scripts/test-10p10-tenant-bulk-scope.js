@@ -1,5 +1,7 @@
 'use strict';
 
+// Regression coverage for tenant-isolated destructive bulk operations.
+
 const assert = require('node:assert/strict');
 const bookingRepository = require('../apps/api/modules/repositories/bookingRepository');
 const paymentRepository = require('../apps/api/modules/repositories/paymentRepository');
