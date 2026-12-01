@@ -41,8 +41,8 @@ async function list(options = {}) {
   }
   const result = await p.query(
     options.tenantId
-      ? 'SELECT ' + SELECT_COLUMNS + ' FROM vendors WHERE tenant_id = $1 ORDER BY created_at ASC, id ASC'
-      : 'SELECT ' + SELECT_COLUMNS + ' FROM vendors ORDER BY created_at ASC, id ASC',
+      ? `SELECT ${SELECT_COLUMNS} FROM vendors WHERE tenant_id = $1 ORDER BY created_at ASC, id ASC`
+      : `SELECT ${SELECT_COLUMNS} FROM vendors ORDER BY created_at ASC, id ASC`,
     options.tenantId ? [String(options.tenantId)] : []
   );
   return result.rows.map(hydrate);
@@ -67,7 +67,7 @@ async function findById(id, options = {}) {
     throw new Error('Vendor lookup requires trusted tenant, public, or global scope');
   }
   const result = await p.query(
-    'SELECT ' + SELECT_COLUMNS + ' FROM vendors WHERE ' + where + ' LIMIT 1',
+    `SELECT ${SELECT_COLUMNS} FROM vendors WHERE ${where} LIMIT 1`,
     values
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;

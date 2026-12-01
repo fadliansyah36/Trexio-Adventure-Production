@@ -40,7 +40,7 @@ async function list(options = {}) {
   const p = getPool();
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
   const result = await p.query(
-    'SELECT ' + SELECT_COLUMNS + ' FROM payment_transactions WHERE ' + scope.where + ' ORDER BY created_at ASC, id ASC',
+    `SELECT ${SELECT_COLUMNS} FROM payment_transactions WHERE ${scope.where} ORDER BY created_at ASC, id ASC`,
     scope.values
   );
   return result.rows.map(hydrate);
@@ -53,8 +53,7 @@ async function findById(id, options = {}) {
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
   const placeholder = '$' + (scope.values.length + 1);
   const result = await p.query(
-    'SELECT ' + SELECT_COLUMNS + ' FROM payment_transactions WHERE (' + scope.where + ') AND ' +
-    '(tx_id = ' + placeholder + ' OR order_id = ' + placeholder + ') LIMIT 1',
+    `SELECT ${SELECT_COLUMNS} FROM payment_transactions WHERE (${scope.where}) AND (tx_id = ${placeholder} OR order_id = ${placeholder}) LIMIT 1`,
     [...scope.values, String(id)]
   );
   return result.rows[0] ? hydrate(result.rows[0]) : null;
@@ -110,7 +109,7 @@ async function remove(id, options = {}) {
   if (!p) throw new Error('Supabase PostgreSQL pool is unavailable');
   const placeholder = '$' + (scope.values.length + 1);
   const result = await p.query(
-    'DELETE FROM payment_transactions WHERE (' + scope.where + ') AND (tx_id = ' + placeholder + ' OR order_id = ' + placeholder + ')',
+    `DELETE FROM payment_transactions WHERE (${scope.where}) AND (tx_id = ${placeholder} OR order_id = ${placeholder})`,
     [...scope.values, String(id)]
   );
   return result.rowCount > 0;
